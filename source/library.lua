@@ -1,4 +1,4 @@
-local Library do ----112
+local Library do ----113
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -61,6 +61,14 @@ local UIScaleFactor = IsMobile and math.clamp(ViewportSize.X / 1280, 0.55, 0.95)
 -- минимальный тач-таргет: на телефоне палец требует >= 40px
 local function Touch(Mobile, PC)
     return IsMobile and Mobile or PC
+end
+
+-- [FIX мобилка] реальная доступная область GUI (за вычетом топбара/вырезов).
+-- Раньше везде брался Camera.ViewportSize, поэтому границы были неверными.
+local function GetScreenArea()
+    local TopLeft, BottomRight = game:GetService("GuiService"):GetGuiInset()
+    local V = Camera.ViewportSize
+    return Vector2New(V.X - TopLeft.X - BottomRight.X, V.Y - TopLeft.Y - BottomRight.Y)
 end
 
     Library = {
@@ -559,21 +567,60 @@ end
             end
         end
 
+        -- [FIX полупрозрачность] Раньше OldTransparency бралась из текущего значения.
+        -- Если фейд начинался, пока предыдущий фейд этого же элемента ещё шёл
+        -- (быстрое переключение вкладок, открытие/закрытие меню во время анимации),
+        -- "оригиналом" запоминалось промежуточное значение (0.4, 0.7...) и элемент
+        -- навсегда оставался полупрозрачным. Теперь настоящее значение хранится,
+        -- пока фейд не закончится, а старый фейд отменяется.
+        local FadeStates = setmetatable({ }, { __mode = "k" })
+
         Tween.FadeItem = function(self, Item, Property, Visibility, Speed)
             local Item = Item or self.Item 
 
-            local OldTransparency = Item[Property]
+            local States = FadeStates[Item]
+            if not States then
+                States = { }
+                FadeStates[Item] = States
+            end
+
+            local Previous = States[Property]
+            local OldTransparency
+
+            if Previous then
+                OldTransparency = Previous.Old
+                if Previous.Tween then
+                    pcall(function() Previous.Tween:Cancel() end)
+                end
+            else
+                OldTransparency = Item[Property]
+            end
+
+            local Token = { Old = OldTransparency }
+            States[Property] = Token
+
             Item[Property] = Visibility and 1 or OldTransparency
 
             local NewTween = Tween:Create(Item, TweenInfo.new(Speed or Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction), {
                 [Property] = Visibility and OldTransparency or 1
             }, true)
 
-            Library:Connect(NewTween.Tween.Completed, function()
+            Token.Tween = NewTween.Tween
+
+            NewTween.Tween.Completed:Once(function()
+                if States[Property] ~= Token then
+                    return -- этот фейд уже перебит новым, ничего не трогаем
+                end
+
                 if not Visibility then 
                     task.wait()
+                    if States[Property] ~= Token then
+                        return
+                    end
                     Item[Property] = OldTransparency
                 end
+
+                States[Property] = nil
             end)
 
             return NewTween
@@ -743,10 +790,12 @@ end
             end
         
             local InputChanged
+            local DragInput -- [FIX] какой именно палец тащит (иначе джойстик двигал окно)
         
             self:Connect("InputBegan", function(Input)
                 if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                     Dragging = true
+                    DragInput = Input
                     DragStart = Input.Position
                     StartPosition = Gui.Position
         
@@ -767,10 +816,10 @@ end
             end)
         
             Library:Connect(UserInputService.InputChanged, function(Input)
-                if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                    if Dragging then
-                        Set(Input)
-                    end
+                if not Dragging then return end
+                if Input.UserInputType == Enum.UserInputType.MouseMovement
+                    or (Input.UserInputType == Enum.UserInputType.Touch and Input == DragInput) then
+                    Set(Input)
                 end
             end)
         
@@ -784,16 +833,40 @@ end
 
             local Gui = self.Instance
 
+            -- [FIX] раньше ресайз слушал только MouseButton1 и брал GetMouseLocation,
+            -- поэтому на телефоне окно вообще не тянулось. Теперь Touch + мышь.
+            local HasTouch = UserInputService.TouchEnabled
+
             local Resizing = false 
             local CurrentSide = nil
+            local ResizeInput = nil
 
-            local StartMouse = nil 
+            local StartPointer = nil 
             local StartPosition = nil 
             local StartSize = nil
             
-            local EdgeThickness = IsMobile and 14 or 6
+            local EdgeThickness = HasTouch and 16 or 6
+            local CornerSize = HasTouch and 38 or 16
+            -- на тач-устройствах боковые грани начинаются под шапкой: шапка = зона перетаскивания
+            local HeaderHeight = HasTouch and 58 or 0
+            local TabsWidth = 225 -- LeftTabs торчит влево от MainFrame
 
-            local MakeEdge = function(Name, Position, Size)
+            local MenuScale = function()
+                local Value = Library.GetMenuScale and Library.GetMenuScale() or 1
+                if type(Value) ~= "number" or Value <= 0 then
+                    Value = 1
+                end
+                return Value
+            end
+
+            local Limits = function(S)
+                local Area = GetScreenArea()
+                local MaxW = math.max(Minimum.X, math.min(Maximum.X, Area.X / S - TabsWidth - 8))
+                local MaxH = math.max(Minimum.Y, math.min(Maximum.Y, Area.Y / S - 8))
+                return MaxW, MaxH, Area
+            end
+
+            local MakeEdge = function(Position, Size, ZIndex)
                 local Button = Instances:Create("TextButton", {
                     Name = "\0",
                     Size = Size,
@@ -804,59 +877,71 @@ end
                     BorderSizePixel = 0,
                     AutoButtonColor = false,
                     Parent = Gui,
-                    ZIndex = 99999,
+                    ZIndex = ZIndex or 99999,
                 })  Button:AddToTheme({BackgroundColor3 = "Accent"})
 
                 return Button
             end
 
             local Edges = {
-                {Button = MakeEdge(
-                    "Left", 
-                    UDim2New(0, 0, 0, 0), 
-                    UDim2New(0, EdgeThickness, 1, 0)), 
-                    Side = "L"
-                },
-
-                {Button = MakeEdge(
-                    "Right", 
-                    UDim2New(1, -EdgeThickness, 0, 0), 
-                    UDim2New(0, EdgeThickness, 1, 0)), 
-                    Side = "R"
-                },
-
-                {Button = MakeEdge(
-                    "Top", UDim2New(0, 0, 0, 0), 
-                    UDim2New(1, 0, 0, EdgeThickness)), 
-                    Side = "T"
-                },
-
-                {Button = MakeEdge(
-                    "Bottom", 
-                    UDim2New(0, 0, 1, -EdgeThickness), 
-                    UDim2New(1, 0, 0, EdgeThickness)), 
-                    Side = "B"
-                },
+                {Button = MakeEdge(UDim2New(0, 0, 0, HeaderHeight), UDim2New(0, EdgeThickness, 1, -HeaderHeight)), Side = "L"},
+                {Button = MakeEdge(UDim2New(1, -EdgeThickness, 0, HeaderHeight), UDim2New(0, EdgeThickness, 1, -HeaderHeight)), Side = "R"},
+                {Button = MakeEdge(UDim2New(0, 0, 1, -EdgeThickness), UDim2New(1, 0, 0, EdgeThickness)), Side = "B"},
             }
 
-            local BeginResizing = function(Side)
+            -- верхняя грань только на ПК: на телефоне верх = зона перетаскивания окна
+            if not HasTouch then
+                TableInsert(Edges, {Button = MakeEdge(UDim2New(0, 0, 0, 0), UDim2New(1, 0, 0, EdgeThickness)), Side = "T"})
+            end
+
+            -- угловая ручка (правый нижний угол): диагональный ресайз, удобно пальцем
+            local Corner = MakeEdge(UDim2New(1, -CornerSize, 1, -CornerSize), UDim2New(0, CornerSize, 0, CornerSize), 100000)
+            TableInsert(Edges, {Button = Corner, Side = "RB"})
+
+            if HasTouch then
+                for _, Dot in {{-5, -5}, {-13, -5}, {-5, -13}} do
+                    Instances:Create("Frame", {
+                        Parent = Corner.Instance,
+                        Name = "\0",
+                        AnchorPoint = Vector2New(1, 1),
+                        Position = UDim2New(1, Dot[1], 1, Dot[2]),
+                        Size = UDim2New(0, 4, 0, 4),
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 0.35,
+                        BackgroundColor3 = FromRGB(166, 147, 243),
+                        ZIndex = 100001,
+                    }):AddToTheme({BackgroundColor3 = "Accent"})
+                end
+            end
+
+            local GetPointer = function()
+                if ResizeInput and ResizeInput.UserInputType == Enum.UserInputType.Touch then
+                    return Vector2New(ResizeInput.Position.X, ResizeInput.Position.Y)
+                end
+
+                return UserInputService:GetMouseLocation()
+            end
+
+            local BeginResizing = function(Side, Input)
                 Resizing = true 
                 CurrentSide = Side 
+                ResizeInput = Input
 
-                StartMouse = UserInputService:GetMouseLocation()
+                StartPointer = GetPointer()
 
                 -- store offsets, not absolute screen pos
                 StartPosition = Vector2New(Gui.Position.X.Offset, Gui.Position.Y.Offset)
                 StartSize = Vector2New(Gui.Size.X.Offset, Gui.Size.Y.Offset)
                 
                 for Index, Value in Edges do 
-                    Value.Button:Tween(nil, {BackgroundTransparency = (Value.Side == Side) and 0 or 1})
+                    Value.Button:Tween(nil, {BackgroundTransparency = (Value.Side == Side) and 0.35 or 1})
                 end
             end
 
             local EndResizing = function()
                 Resizing = false 
                 CurrentSide = nil
+                ResizeInput = nil
 
                 for Index, Value in Edges do 
                     Value.Button.Instance.BackgroundTransparency = 1
@@ -865,86 +950,86 @@ end
 
             for Index, Value in Edges do 
                 Value.Button:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        BeginResizing(Value.Side)
+                    if Input.UserInputType == Enum.UserInputType.MouseButton1 
+                        or Input.UserInputType == Enum.UserInputType.Touch then
+                        BeginResizing(Value.Side, Input)
                     end
                 end)
             end
 
             Library:Connect(UserInputService.InputEnded, function(Input)
-                if Input.UserInputType == Enum.UserInputType.MouseButton1 then
-                    if Resizing then
-                        EndResizing()
-                    end
+                if not Resizing then
+                    return
+                end
+
+                if Input == ResizeInput 
+                    or (Input.UserInputType == Enum.UserInputType.MouseButton1 
+                        and ResizeInput and ResizeInput.UserInputType == Enum.UserInputType.MouseButton1) then
+                    EndResizing()
                 end
             end)
 
+            -- вписываем окно в экран (поворот телефона, смена UI Scale)
+            local Fit = function(ScaleOverride)
+                if not Gui or not Gui.Parent then 
+                    return 
+                end
+
+                local S = ScaleOverride or MenuScale()
+                local MaxW, MaxH, Area = Limits(S)
+
+                local w = MathClamp(Gui.Size.X.Offset, Minimum.X, MaxW)
+                local h = MathClamp(Gui.Size.Y.Offset, Minimum.Y, MaxH)
+
+                -- позиция в offset-координатах (после SetCenter якорь 0,0)
+                if Gui.Position.X.Scale == 0 and Gui.Position.Y.Scale == 0 then
+                    local MinX = TabsWidth * S + 4
+                    local x = MathClamp(Gui.Position.X.Offset, MinX, math.max(MinX, Area.X - w * S - 4))
+                    local y = MathClamp(Gui.Position.Y.Offset, 4, math.max(4, Area.Y - h * S - 4))
+                    Gui.Position = UDim2FromOffset(x, y)
+                end
+
+                Gui.Size = UDim2FromOffset(w, h)
+            end
+
+            Library.FitWindow = Fit
             Library:Connect(Camera:GetPropertyChangedSignal("ViewportSize"), function()
-    local V = Camera.ViewportSize
-    local F = Gui                       -- <<< вместо Items["MainFrame"].Instance
-    if not F or not F.Parent then return end
-    F.Size = UDim2New(0,
-        math.min(F.Size.X.Offset, V.X - 32), 0,
-        math.min(F.Size.Y.Offset, V.Y - 32))
-    F.Position = UDim2New(0.5, MathClamp(F.Position.X.Offset, -V.X/3, V.X/3),
-                          0.5, MathClamp(F.Position.Y.Offset, -V.Y/3, V.Y/3))
-end)
+                Fit()
+            end)
 
             Library:Connect(RunService.RenderStepped, function()
                 if not Resizing or not CurrentSide then 
                     return 
                 end
 
-                local MouseLocation = UserInputService:GetMouseLocation()
-                local dx = MouseLocation.X - StartMouse.X
-                local dy = MouseLocation.Y - StartMouse.Y
+                local Pointer = GetPointer()
+                local S = MenuScale()
+                local MaxW, MaxH = Limits(S)
+
+                -- размер окна задаётся в "масштабированных" единицах, а палец двигается в экранных
+                local dx = (Pointer.X - StartPointer.X)
+                local dy = (Pointer.Y - StartPointer.Y)
             
                 local x, y = StartPosition.X, StartPosition.Y
                 local w, h = StartSize.X, StartSize.Y
 
-                if CurrentSide == "L" then
-                    x = StartPosition.X + dx
-                    w = StartSize.X - dx
-
-                    if Window then
-                        Window.Left.Y = h
-                    end
-                elseif CurrentSide == "R" then
-                    w = StartSize.X + dx
-
-                    if Window then
-                        Window.Right.Y = h
-                    end
-                elseif CurrentSide == "T" then
-                    y = StartPosition.Y + dy
-                    h = StartSize.Y - dy
-
-                    if Window then
-                        Window.Top.X = w
-                    end
-                elseif CurrentSide == "B" then
-                    h = StartSize.Y + dy
-
-                    if Window then
-                        Window.Bottom.X = w
-                    end
+                if StringFind(CurrentSide, "L", 1, true) then
+                    w = MathClamp(StartSize.X - dx / S, Minimum.X, MaxW)
+                    x = StartPosition.X + (StartSize.X - w) * S
+                elseif StringFind(CurrentSide, "R", 1, true) then
+                    w = MathClamp(StartSize.X + dx / S, Minimum.X, MaxW)
                 end
-            
-                if w < Minimum.X then
-                    if CurrentSide == "L" then
-                        x = x - (Minimum.X - w)
-                    end
-                    w = Minimum.X
+
+                if StringFind(CurrentSide, "T", 1, true) then
+                    h = MathClamp(StartSize.Y - dy / S, Minimum.Y, MaxH)
+                    y = StartPosition.Y + (StartSize.Y - h) * S
+                elseif StringFind(CurrentSide, "B", 1, true) then
+                    h = MathClamp(StartSize.Y + dy / S, Minimum.Y, MaxH)
                 end
-                if h < Minimum.Y then
-                    if CurrentSide == "T" then
-                        y = y - (Minimum.Y - h)
-                    end
-                    h = Minimum.Y
-                end
-            
-                self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2FromOffset(x, y)})
-                self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2FromOffset(w, h)})
+
+                -- без твина: окно строго за пальцем/курсором
+                Gui.Position = UDim2FromOffset(x, y)
+                Gui.Size = UDim2FromOffset(w, h)
             end)
         end
 
@@ -1545,6 +1630,26 @@ end
         return MousePosition.X >= Frame.AbsolutePosition.X and MousePosition.X <= Frame.AbsolutePosition.X + Frame.AbsoluteSize.X 
         and MousePosition.Y >= Frame.AbsolutePosition.Y and MousePosition.Y <= Frame.AbsolutePosition.Y + Frame.AbsoluteSize.Y
     end
+    -- [FIX масштаб] Всплывающие окна (настройки, дропдауны, колорпикер, настройки
+    -- тоглов) живут в Library.Holder, а не внутри MainFrame, поэтому UIScale окна
+    -- на них не действовал и при смене "UI Scale" они оставались старого размера.
+    -- Теперь у каждого такого окна свой UIScale, который повторяет масштаб меню.
+    Library.GetMenuScale = Library.GetMenuScale or function() return 1 end
+
+    Library.SyncPopupScale = function(self, Gui)
+        local ScaleObj = Gui:FindFirstChild("PopupScale")
+        if not ScaleObj then
+            ScaleObj = InstanceNew("UIScale")
+            ScaleObj.Name = "PopupScale"
+            ScaleObj.Parent = Gui
+        end
+
+        local Value = Library.GetMenuScale() or 1
+        if Value <= 0 then Value = 1 end
+        ScaleObj.Scale = Value
+        return Value
+    end
+
     Library.TapConnect = function(self, Object, Callback, Threshold)
         Threshold = Threshold or 10
 
@@ -2357,11 +2462,12 @@ end
                     Items["ColorpickerWindow"].Instance.Parent = Library.Holder.Instance
                     
                     RenderStepped = RunService.RenderStepped:Connect(function()
+                        local S = Library:SyncPopupScale(Items["ColorpickerWindow"].Instance)
                         Items["ColorpickerWindow"].Instance.Position = UDim2New(
                             0, 
                             Items["ColorpickerButton"].Instance.AbsolutePosition.X, 
                             0, 
-                            Items["ColorpickerButton"].Instance.AbsolutePosition.Y + Items["ColorpickerButton"].Instance.AbsoluteSize.Y + 5
+                            Items["ColorpickerButton"].Instance.AbsolutePosition.Y + Items["ColorpickerButton"].Instance.AbsoluteSize.Y + 5 * S
                         )
                     end)
 
@@ -3206,6 +3312,11 @@ Instances:Create("UICorner", {
 
                 Library.TargetScale = BaseScale() * Library.UIScaleMultiplier
 
+                -- текущий (в т.ч. посреди анимации) масштаб меню - для всплывающих окон
+                Library.GetMenuScale = function()
+                    return Items["Scale"].Instance.Scale
+                end
+
                 function Library:ApplyUIScale(Multiplier)
                     Library.UIScaleMultiplier = Multiplier or Library.UIScaleMultiplier or 1
                     Library.TargetScale = BaseScale() * Library.UIScaleMultiplier
@@ -3214,6 +3325,11 @@ Instances:Create("UICorner", {
                         TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
                         {Scale = Library.TargetScale}
                     )
+
+                    -- окно могло перестать влезать в экран с новым масштабом
+                    if Library.FitWindow then
+                        Library.FitWindow(Library.TargetScale)
+                    end
                 end
 
                 Library:Connect(Camera:GetPropertyChangedSignal("ViewportSize"), function()
@@ -3269,65 +3385,95 @@ Size = UDim2New(0, 213, 1, -12),      -- было (0, 225, 1, 0): 225 -6 сле�
                 local Dragging = false 
                 local DragStart
                 local StartPosition 
+                local DragInput
     
                 local Set = function(Input)
-    local DragDelta = Input.Position - DragStart
-    local V = Camera.ViewportSize
-    local Abs = Gui.AbsoluteSize
-    -- не даём утащить окно дальше, чем на 80% за край
-    local TargetX = StartPosition.X.Offset + DragDelta.X
-    local TargetY = StartPosition.Y.Offset + DragDelta.Y
-    local LimX = (V.X - Abs.X * 0.4) / 2
-    local LimY = (V.Y - Abs.Y * 0.4) / 2
-    TargetX = MathClamp(TargetX, -LimX, LimX)
-    TargetY = MathClamp(TargetY, -LimY, LimY)
+                    local DragDelta = Input.Position - DragStart
+                    local Area = GetScreenArea()
+                    local S = Library.GetMenuScale and Library.GetMenuScale() or 1
+                    local Abs = Gui.AbsoluteSize
+                    local TabsOut = 225 * S -- LeftTabs торчит слева от окна
+                    local Keep = 60         -- сколько пикселей окна обязано остаться на экране
 
-    if IsMobile then
-        -- без твина: 1-в-1 за пальцем, никакого «резинового» ощущения
-        Gui.Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
-    else
-        Items["MainFrame"]:Tween(
-            TweenInfo.new(0.08, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-            {Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)}
-        )
-    end
-end
-    
-                Items["MainFrame"]:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                        Dragging = true
-    
-                        DragStart = Input.Position
-                        StartPosition = Gui.Position
-    
-                        Input.Changed:Connect(function()
-                            if Input.UserInputState == Enum.UserInputState.End then
-                                Dragging = false
-                            end
-                        end)
-                    end
-                end)
+                    -- [FIX] после SetCenter якорь окна (0,0), а старый лимит считался как для
+                    -- центрального якоря: окно нельзя было утащить вправо/вниз и можно было
+                    -- целиком уронить за левый край.
+                    local TargetX = StartPosition.X.Offset + DragDelta.X
+                    local TargetY = StartPosition.Y.Offset + DragDelta.Y
+                    local MinX = Keep - Abs.X
+                    TargetX = MathClamp(TargetX, MinX, math.max(MinX, Area.X - Keep + TabsOut))
+                    TargetY = MathClamp(TargetY, 0, math.max(0, Area.Y - Keep))
 
-                Items["LeftTabs"]:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                        Dragging = true
-    
-                        DragStart = Input.Position
-                        StartPosition = Gui.Position
-    
-                        Input.Changed:Connect(function()
-                            if Input.UserInputState == Enum.UserInputState.End then
-                                Dragging = false
-                            end
-                        end)
+                    if IsMobile then
+                        -- без твина: 1-в-1 за пальцем, никакого «резинового» ощущения
+                        Gui.Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
+                    else
+                        Items["MainFrame"]:Tween(
+                            TweenInfo.new(0.08, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+                            {Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)}
+                        )
                     end
-                end)
+                end
+
+                local function BeginDrag(Input)
+                    if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
+                        return
+                    end
+
+                    Dragging = true
+                    DragInput = Input
+                    DragStart = Input.Position
+                    StartPosition = Gui.Position
+
+                    local Conn
+                    Conn = Input.Changed:Connect(function()
+                        if Input.UserInputState == Enum.UserInputState.End then
+                            if DragInput == Input then
+                                Dragging = false
+                                DragInput = nil
+                            end
+                            Conn:Disconnect()
+                        end
+                    end)
+                end
+
+                -- тянуть "где угодно" можно только мышкой; палец сюда не допускается
+                local function BeginDragMouseOnly(Input)
+                    if Input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+                        return
+                    end
+
+                    BeginDrag(Input)
+                end
+
+                -- [FIX] раньше полоска создавалась только если IsMobile == true. На телефонах/планшетах,
+                -- где IsMobile определился как false (есть мышь/клавиатура), окно тянулось пальцем
+                -- за любое место. Теперь полоска есть на любом устройстве с тачем.
+                if UserInputService.TouchEnabled then
+                    Items["DragHandle"] = Instances:Create("Frame", {
+                        Parent = Items["MainFrame"].Instance,
+                        Name = "\0",
+                        Active = true,
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                        Position = UDim2New(0, 0, 0, 0),
+                        Size = UDim2New(1, -120, 0, 55), -- справа место под шестерёнку и крестик
+                        ZIndex = 3
+                    })
+
+                    Items["DragHandle"]:Connect("InputBegan", BeginDrag)
+                end
+
+                if not IsMobile then
+                    Items["MainFrame"]:Connect("InputBegan", BeginDragMouseOnly)
+                    Items["LeftTabs"]:Connect("InputBegan", BeginDragMouseOnly)
+                end
     
                 Library:Connect(UserInputService.InputChanged, function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                        if Dragging then
-                            Set(Input)
-                        end
+                    if not Dragging then return end
+                    if Input.UserInputType == Enum.UserInputType.MouseMovement
+                        or (Input.UserInputType == Enum.UserInputType.Touch and Input == DragInput) then
+                        Set(Input)
                     end
                 end)
 
@@ -3356,12 +3502,18 @@ end
         
                     local Set = function(Input)
                         local DragDelta = Input.Position - DragStart
-                        Items["FloatingButton"]:Tween(TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(StartPosition.X.Scale, StartPosition.X.Offset + DragDelta.X, StartPosition.Y.Scale, StartPosition.Y.Offset + DragDelta.Y)})
+                        local Area = GetScreenArea()
+                        local NewX = MathClamp(StartPosition.X.Offset + DragDelta.X, 0, math.max(0, Area.X - 56))
+                        local NewY = MathClamp(StartPosition.Y.Offset + DragDelta.Y, 0, math.max(0, Area.Y - 56))
+                        Items["FloatingButton"]:Tween(TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(StartPosition.X.Scale, NewX, StartPosition.Y.Scale, NewY)})
                     end
         
+                    local DragInput
+
                     Items["FloatingButton"]:Connect("InputBegan", function(Input)
                         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                             Dragging = true
+                            DragInput = Input
         
                             DragStart = Input.Position
                             StartPosition = Gui.Position
@@ -3396,10 +3548,10 @@ Instances:Create("ImageLabel", {
 })
         
                     Library:Connect(UserInputService.InputChanged, function(Input)
-                        if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                            if Dragging then
-                                Set(Input)
-                            end
+                        if not Dragging then return end
+                        if Input.UserInputType == Enum.UserInputType.MouseMovement
+                            or (Input.UserInputType == Enum.UserInputType.Touch and Input == DragInput) then
+                            Set(Input)
                         end
                     end)
 
@@ -4097,8 +4249,25 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                             SettingsItems["Settings"].Instance.Parent = Library.Holder.Instance
                             
                             RenderStepped = RunService.RenderStepped:Connect(function()
-                                SettingsItems["Settings"].Instance.Position = UDim2New(0, Items["SettingsIcon"].Instance.AbsolutePosition.X, 0, Items["SettingsIcon"].Instance.AbsolutePosition.Y + Items["SettingsButton"].Instance.AbsoluteSize.Y + 108)
-                                SettingsItems["Settings"].Instance.Size = UDim2New(0, 325, 0, 230)
+                                local Popup = SettingsItems["Settings"].Instance
+                                local S = Library:SyncPopupScale(Popup)
+                                local Btn = Items["SettingsButton"].Instance
+                                local Area = GetScreenArea()
+
+                                -- [FIX] размер панели подгоняется под экран с учётом масштаба меню,
+                                -- а позиция зажимается в границы экрана (на телефоне панель вылезала)
+                                local PW = math.clamp(Area.X / S - 16, 200, 325)
+                                local PH = math.clamp(Area.Y / S - 16, 120, 230)
+                                local PWs, PHs = PW * S, PH * S
+
+                                -- правый край панели = правый край кнопки, верх - чуть ниже кнопки
+                                local Left = Btn.AbsolutePosition.X + Btn.AbsoluteSize.X - PWs
+                                local Top = Btn.AbsolutePosition.Y + Btn.AbsoluteSize.Y + 6 * S
+                                Left = MathClamp(Left, 6, math.max(6, Area.X - PWs - 6))
+                                Top = MathClamp(Top, 6, math.max(6, Area.Y - PHs - 6))
+
+                                Popup.Position = UDim2New(0, Left + PWs / 2, 0, Top + PHs / 2)
+                                Popup.Size = UDim2New(0, PW, 0, PH)
                             end)
         
                             for Index, Value in Library.OpenFrames do 
@@ -4904,8 +5073,11 @@ end
             local Debounce = false
 
             function Page:Turn(Bool)
-                if Debounce then 
-                    return 
+                -- [FIX] раньше тут был return при Debounce: если быстро кликнуть по
+                -- вкладкам, старая страница игнорировала "выключись" и оставалась
+                -- активной. FadeItem теперь сам корректно перебивает анимацию.
+                if Page.Active == Bool and Items["Page"].Instance.Visible == Bool then
+                    return
                 end
 
                 Page.Active = Bool 
@@ -4963,12 +5135,15 @@ end
             end
 
             Library:TapConnect(Items["Inactive"], function()
-                for Index, Value in Page.Window.Pages do
-                    if Value == Page and Page.Active then
-                        return
-                    end
+                if Page.Active then
+                    return
+                end
 
-                    Value:Turn(Value == Page)
+                for Index, Value in Page.Window.Pages do
+                    local ShouldBeActive = (Value == Page)
+                    if Value.Active ~= ShouldBeActive then
+                        Value:Turn(ShouldBeActive)
+                    end
                 end
             end)
 if #Page.Window.Pages == 0 then 
@@ -6277,9 +6452,10 @@ end
                         SettingsItem["Settings"].Instance.Parent = Library.Holder.Instance
                         
                         RenderStepped = RunService.RenderStepped:Connect(function()
+                            local S = Library:SyncPopupScale(SettingsItem["Settings"].Instance)
                             SettingsItem["Settings"].Instance.Position = UDim2New(
-                                0, Items["Toggle"].Instance.AbsolutePosition.X + Items["Toggle"].Instance.AbsoluteSize.X / 1.9 + 15, 
-                                0, Items["Toggle"].Instance.AbsolutePosition.Y + Items["Toggle"].Instance.AbsoluteSize.Y + Size / 1.9)
+                                0, Items["Toggle"].Instance.AbsolutePosition.X + Items["Toggle"].Instance.AbsoluteSize.X / 1.9 + 15 * S, 
+                                0, Items["Toggle"].Instance.AbsolutePosition.Y + Items["Toggle"].Instance.AbsoluteSize.Y + Size * S / 1.9)
                             SettingsItem["Settings"].Instance.Size = UDim2New(0, 245, 0, Size)
                         end)
     
@@ -7173,8 +7349,10 @@ end
                     end)
                     
                     RenderStepped = RunService.RenderStepped:Connect(function()
-                        Items["OptionHolder"].Instance.Position = UDim2New(0, Items["RealDropdown"].Instance.AbsolutePosition.X, 0, Items["RealDropdown"].Instance.AbsolutePosition.Y + Items["RealDropdown"].Instance.AbsoluteSize.Y + 5)
-                        Items["OptionHolder"].Instance.Size = UDim2New(0, Items["RealDropdown"].Instance.AbsoluteSize.X, 0, Dropdown.OptionHolderSize)
+                        local S = Library:SyncPopupScale(Items["OptionHolder"].Instance)
+                        Items["OptionHolder"].Instance.Position = UDim2New(0, Items["RealDropdown"].Instance.AbsolutePosition.X, 0, Items["RealDropdown"].Instance.AbsolutePosition.Y + Items["RealDropdown"].Instance.AbsoluteSize.Y + 5 * S)
+                        -- AbsoluteSize уже умножен на масштаб, а UIScale умножит ещё раз - делим
+                        Items["OptionHolder"].Instance.Size = UDim2New(0, Items["RealDropdown"].Instance.AbsoluteSize.X / S, 0, Dropdown.OptionHolderSize)
                     end)
 
                     for Index, Value in Library.OpenFrames do 
