@@ -1,4 +1,4 @@
-local Library do ----113
+local Library do ----114
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -63,8 +63,6 @@ local function Touch(Mobile, PC)
     return IsMobile and Mobile or PC
 end
 
--- [FIX мобилка] реальная доступная область GUI (за вычетом топбара/вырезов).
--- Раньше везде брался Camera.ViewportSize, поэтому границы были неверными.
 local function GetScreenArea()
     local TopLeft, BottomRight = game:GetService("GuiService"):GetGuiInset()
     local V = Camera.ViewportSize
@@ -119,7 +117,7 @@ end
 
         TextSize = {
     Small   = IsMobile and 14 or 13,
-    Normal  = IsMobile and 16 or 15,   -- было везде 14
+    Normal  = IsMobile and 16 or 15,
     Medium  = IsMobile and 17 or 16,
     Large   = IsMobile and 19 or 18,
 },
@@ -209,12 +207,12 @@ end
 ["Background 2"] = FromRGB(9, 10, 13),
 ["Background"] = FromRGB(14, 15, 19),
 ["Text"] = FromRGB(240, 242, 245),
-["Outline"] = FromRGB(42, 44, 52),            -- было 25 = невидимо
+["Outline"] = FromRGB(42, 44, 52),
 ["Section Top"] = FromRGB(26, 28, 35),
 ["Section Background"] = FromRGB(18, 20, 25),
 ["Section Background 2"] = FromRGB(23, 25, 31),
 ["Accent"] = FromRGB(59, 130, 246),           -- ярче, читается на тёмном
-["Element"] = FromRGB(30, 33, 41)             -- было 16 = сливалось с фоном
+["Element"] = FromRGB(30, 33, 41)
         },
         ["Midnight"] = {
             ["AccentGradient"] = FromRGB(129, 140, 248),
@@ -567,12 +565,6 @@ end
             end
         end
 
-        -- [FIX полупрозрачность] Раньше OldTransparency бралась из текущего значения.
-        -- Если фейд начинался, пока предыдущий фейд этого же элемента ещё шёл
-        -- (быстрое переключение вкладок, открытие/закрытие меню во время анимации),
-        -- "оригиналом" запоминалось промежуточное значение (0.4, 0.7...) и элемент
-        -- навсегда оставался полупрозрачным. Теперь настоящее значение хранится,
-        -- пока фейд не закончится, а старый фейд отменяется.
         local FadeStates = setmetatable({ }, { __mode = "k" })
 
         Tween.FadeItem = function(self, Item, Property, Visibility, Speed)
@@ -790,7 +782,7 @@ end
             end
         
             local InputChanged
-            local DragInput -- [FIX] какой именно палец тащит (иначе джойстик двигал окно)
+            local DragInput
         
             self:Connect("InputBegan", function(Input)
                 if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
@@ -833,8 +825,6 @@ end
 
             local Gui = self.Instance
 
-            -- [FIX] раньше ресайз слушал только MouseButton1 и брал GetMouseLocation,
-            -- поэтому на телефоне окно вообще не тянулось. Теперь Touch + мышь.
             local HasTouch = UserInputService.TouchEnabled
 
             local Resizing = false 
@@ -1053,7 +1043,6 @@ end
     -- Custom font
     local CustomFont = { } do
         function CustomFont:New(Name, Weight, Style, Data)
-            -- Executor может не уметь работать с файлами - раньше тут был жёсткий краш
             if not (isfile and writefile and getcustomasset) then
                 warn("[Library] Кастомные шрифты недоступны: нет файлового API")
                 return nil
@@ -1067,7 +1056,6 @@ end
                 writefile(Data.Id, game:HttpGet(Data.Url))
             end
 
-            -- было `local Data = {...}` поверх аргумента Data: читается ужасно и легко ломается
             local FontData = {
                 name = Name,
                 faces = {
@@ -1178,7 +1166,6 @@ Library.UnusedHolder.Instance:SetAttribute("MeowlLibrary", true)
 
     Library.Unload = function(self)
         for Index, Value in self.Connections do 
-            -- Connection мог не успеть создаться -> раньше тут падало "attempt to index nil"
             if Value and Value.Connection then
                 pcall(function()
                     Value.Connection:Disconnect()
@@ -1219,8 +1206,6 @@ Library.UnusedHolder.Instance:SetAttribute("MeowlLibrary", true)
 
         self.Unloaded = true
 
-        -- раньше тут было `Library = nil`: все замыкания внутри библиотеки
-        -- продолжали ссылаться на неё и падали при любом событии
         if getgenv then
             getgenv().Library = nil
         end
@@ -1352,7 +1337,6 @@ end
         local Multiplier = 1 / (Float or 1)
         local Value = Number * Multiplier
 
-        -- было простое floor: слайдеры всегда занижали значение (0.99 -> 0)
         if Value >= 0 then
             return MathFloor(Value + 0.5) / Multiplier
         end
@@ -1392,7 +1376,6 @@ end
     Library.Thread = function(self, Function)
         local NewThread = coroutine.create(Function)
 
-        -- ошибки внутри потоков раньше молча проглатывались
         local Ok, Err = coroutine.resume(NewThread)
 
         if not Ok then
@@ -1428,8 +1411,6 @@ end
             Connection = nil
         }
 
-        -- было подключение внутри отдельного потока: Connection какое-то время был nil,
-        -- из-за чего Unload/Disconnect иногда падали
         NewConnection.Connection = Event:Connect(Callback)
 
         TableInsert(self.Connections, NewConnection)
@@ -1502,7 +1483,6 @@ end
     end
 
     Library.LoadConfig = function(self, Config)
-    -- битый/пустой файл конфига раньше ронял скрипт целиком
     local Decoded
     local DecodeOk, DecodeError = pcall(function()
         Decoded = HttpService:JSONDecode(Config)
@@ -1630,10 +1610,6 @@ end
         return MousePosition.X >= Frame.AbsolutePosition.X and MousePosition.X <= Frame.AbsolutePosition.X + Frame.AbsoluteSize.X 
         and MousePosition.Y >= Frame.AbsolutePosition.Y and MousePosition.Y <= Frame.AbsolutePosition.Y + Frame.AbsoluteSize.Y
     end
-    -- [FIX масштаб] Всплывающие окна (настройки, дропдауны, колорпикер, настройки
-    -- тоглов) живут в Library.Holder, а не внутри MainFrame, поэтому UIScale окна
-    -- на них не действовал и при смене "UI Scale" они оставались старого размера.
-    -- Теперь у каждого такого окна свой UIScale, который повторяет масштаб меню.
     Library.GetMenuScale = Library.GetMenuScale or function() return 1 end
 
     Library.SyncPopupScale = function(self, Gui)
@@ -1769,7 +1745,6 @@ end
         end
     end
 
-    -- UI+ : масштаб интерфейса
     Library.UIScaleMultiplier = 1
     Library.TargetScale = 1
 
@@ -1847,8 +1822,6 @@ end
     end
 
     Library.UpdateText = function(self)
-        -- раньше всему тексту насильно ставился SemiBold и вся типографика
-        -- (Regular/Light) схлопывалась в од��н вес
         local Family = Library.Font.Family
 
         local function Apply(Root)
@@ -2520,8 +2493,6 @@ end
                 
                 local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -3016,7 +2987,6 @@ Instances:Create("UISizeConstraint", {
     MaxSize = Vector2New(MaxNotifWidth, math.huge)
 })
 
-                -- UI+ : обводка уведомления в цвет темы
                 Instances:Create("UIStroke", {
                     Parent = Items["Notification"].Instance,
                     Name = "\0",
@@ -3211,7 +3181,7 @@ Instances:Create("UISizeConstraint", {
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
                     AnchorPoint = Vector2New(0.5, 0.5),
-                    BackgroundTransparency = 1, -- НАВСЕГДА прозрачный, фон рисует BackgroundHolder
+                    BackgroundTransparency = 1,
                     Position = UDim2New(0.5, 0, 0.5, 0),
                     Size = UDim2New(0, 860, 0, 590),
                     ZIndex = 2,
@@ -3241,9 +3211,6 @@ Instances:Create("UICorner", {
     CornerRadius = UDimNew(0, 10)
 })
 
--- Постоянная подложка цвета темы.
--- Она теперь ЕДИНСТВЕННЫЙ источник фона окна — MainFrame и LeftTabs
--- больше никогда не закрашивают себя сами (см. патчи 1 и 2).
 Items["DefaultBackdrop"] = Instances:Create("Frame", {
     Parent = Items["BackgroundHolder"].Instance,
     Name = "DefaultBackdrop",
@@ -3262,7 +3229,6 @@ Instances:Create("UICorner", {
 })
 
                                                 
-                -- ==================== UI+ : мягкая тень окна ====================
                 Items["Shadow"] = Instances:Create("ImageLabel", {
                     Parent = Items["MainFrame"].Instance,
                     Name = "\0",
@@ -3291,9 +3257,6 @@ Instances:Create("UICorner", {
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 }):AddToTheme({Color = "Accent"})
 
-                -- ==================== UI+ : ЕДИНЫЙ UIScale ====================
-                -- Раньше на телефоне висело два UIScale сразу (мобильный и "OpenScale"
-                -- от анимации открытия) - они дрались и масштаб прыгал.
                 Library.UIScaleMultiplier = Library.UIScaleMultiplier or 1
 
                 local function BaseScale()
@@ -3346,7 +3309,7 @@ local DefH = math.clamp(math.floor(V.Y * 0.75), 420, 600)
 Items["MainFrame"]:MakeResizeable(
     Vector2New(IsMobile and 460 or 650, IsMobile and 380 or 520),
     Vector2New(MaxW, MaxH),
-    Window -- было OriginalSizes: такой переменной не существует, туда уходил nil
+    Window
 )
 Items["MainFrame"].Instance.Size = UDim2New(0, DefW, 0, DefH)
                                                 
@@ -3359,9 +3322,9 @@ Items["MainFrame"].Instance.Size = UDim2New(0, DefW, 0, DefH)
     Visible = true,
     BorderColor3 = FromRGB(0, 0, 0),
     AnchorPoint = Vector2New(1, 0),
-    BackgroundTransparency = 0.55,        -- было 1: теперь такая же "тень", как у Content
+    BackgroundTransparency = 0.55,
 Position = UDim2New(0, -6, 0, 6),     -- отступ 6px справа и 6px сверху
-Size = UDim2New(0, 213, 1, -12),      -- было (0, 225, 1, 0): 225 -6 слева -6 справа, высота -12
+Size = UDim2New(0, 213, 1, -12),
     ZIndex = 2,
     BorderSizePixel = 0,
     BackgroundColor3 = FromRGB(27, 25, 29),
@@ -3395,9 +3358,6 @@ Size = UDim2New(0, 213, 1, -12),      -- было (0, 225, 1, 0): 225 -6 сле�
                     local TabsOut = 225 * S -- LeftTabs торчит слева от окна
                     local Keep = 60         -- сколько пикселей окна обязано остаться на экране
 
-                    -- [FIX] после SetCenter якорь окна (0,0), а старый лимит считался как для
-                    -- центрального якоря: окно нельзя было утащить вправо/вниз и можно было
-                    -- целиком уронить за левый край.
                     local TargetX = StartPosition.X.Offset + DragDelta.X
                     local TargetY = StartPosition.Y.Offset + DragDelta.Y
                     local MinX = Keep - Abs.X
@@ -3446,9 +3406,6 @@ Size = UDim2New(0, 213, 1, -12),      -- было (0, 225, 1, 0): 225 -6 сле�
                     BeginDrag(Input)
                 end
 
-                -- [FIX] раньше полоска создавалась только если IsMobile == true. На телефонах/планшетах,
-                -- где IsMobile определился как false (есть мышь/клавиатура), окно тянулось пальцем
-                -- за любое место. Теперь полоска есть на любом устройстве с тачем.
                 if UserInputService.TouchEnabled then
                     Items["DragHandle"] = Instances:Create("Frame", {
                         Parent = Items["MainFrame"].Instance,
@@ -3526,26 +3483,20 @@ Size = UDim2New(0, 213, 1, -12),      -- было (0, 225, 1, 0): 225 -6 сле�
                         end
                     end)
 
-                                                    Instances:Create("UICorner", {
-    Parent = Items["FloatingButton"].Instance, Name = "\0",
-    CornerRadius = UDimNew(1, 0)
-})
+                    Instances:Create("UICorner", {
+                        Parent = Items["FloatingButton"].Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(1, 0)
+                    })
 
-Instances:Create("UIStroke", {
-    Parent = Items["FloatingButton"].Instance, Name = "\0",
-    Thickness = 1, Transparency = 0.55,
-    Color = Library.Theme.Accent, ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-}):AddToTheme({Color = "Accent"})
-
-Instances:Create("ImageLabel", {
-    Parent = Items["FloatingButton"].Instance, Name = "\0",
-    Image = Library:ResolveImage(Window.Logo),
-    Size = UDim2New(0, 26, 0, 26),
-    Position = UDim2New(0.5, 0, 0.5, 0),
-    AnchorPoint = Vector2New(0.5, 0.5),
-    BackgroundTransparency = 1, ZIndex = 128,
-    ImageTransparency = 0.1
-})
+                    Instances:Create("UIStroke", {
+                        Parent = Items["FloatingButton"].Instance,
+                        Name = "\0",
+                        Thickness = 1,
+                        Transparency = 0.55,
+                        Color = Library.Theme.Accent,
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    }):AddToTheme({Color = "Accent"})
         
                     Library:Connect(UserInputService.InputChanged, function(Input)
                         if not Dragging then return end
@@ -3569,17 +3520,7 @@ Instances:Create("ImageLabel", {
                         BackgroundColor3 = FromRGB(255, 255, 255)
                     })
         
-                    Instances:Create("UICorner", {
-                        Parent = Items["FloatingButton"].Instance,
-                        CornerRadius = UDimNew(1, 0)
-                    }) 
-
-                                                    Instances:Create("UICorner", {
-    Parent = Items["FloatingButton"].Instance,
-    CornerRadius = UDimNew(1, 0)
-})
-                                                    
-                                                end
+                end
 
                 Items["PagePlaceholder"] = Instances:Create("Frame", {
                     Parent = Items["MainFrame"].Instance,
@@ -3844,8 +3785,8 @@ end
     Name = "\0",
     BorderColor3 = FromRGB(0, 0, 0),
     BackgroundTransparency = 0.55,
-    Position = UDim2New(0, 6, 0, 55),      -- было (0, 0, 0, 55): отступ 6px слева
-    Size = UDim2New(1, -12, 1, -61),       -- было (1, 0, 1, -55): -6 слева, -6 справа, -6 снизу
+    Position = UDim2New(0, 6, 0, 55),
+    Size = UDim2New(1, -12, 1, -61),
     ZIndex = 2,
     BorderSizePixel = 0,
     ClipsDescendants = true,               -- чтобы контент не вылезал за скругление
@@ -4254,8 +4195,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                                 local Btn = Items["SettingsButton"].Instance
                                 local Area = GetScreenArea()
 
-                                -- [FIX] размер панели подгоняется под экран с учётом масштаба меню,
-                                -- а позиция зажимается в границы экрана (на телефоне панель вылезала)
                                 local PW = math.clamp(Area.X / S - 16, 200, 325)
                                 local PH = math.clamp(Area.Y / S - 16, 120, 230)
                                 local PWs, PHs = PW * S, PH * S
@@ -4320,8 +4259,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                         
                         local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -4493,8 +4430,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                 
                 local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -4533,139 +4468,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
         end
     end)
 end
-
-            --[[
-            function Window:GetClosestFrame(Position, Instances)
-                local ClosestRadius = math.huge
-                local ClosestFrame
-
-                local String = {"Items.LeftTabs", "Items.RightTabs", "Items.BottomTabs", "Items.TopTabs"}
-
-                for Index, Value in (Instances or {Items.LeftTabs.Instance, Items.RightTabs.Instance, Items.BottomTabs.Instance, Items.TopTabs.Instance}) do
-                    local Magnitude = (Vector2New(Value.AbsolutePosition.X, Value.AbsolutePosition.Y) - Position).Magnitude
-                    if Magnitude < ClosestRadius then
-                        ClosestFrame = String[Index]:gsub("Items.", "")
-                        ClosestRadius = Magnitude
-                    end
-                end 
-
-                return ClosestFrame
-            end 
-
-            function Window:UpdateTabs(CurrentAlignment)
-                if CurrentAlignment == "TopTabs" or CurrentAlignment == "BottomTabs" then
-                    for Index, Value in Window.Pages do 
-                        Value.Items.Inactive.Instance.Parent = Items[CurrentAlignment].Instance
-                        Value.Items.Inactive.Instance.Size = UDim2New(0, 70, 0, 60)
-                        Value.Items.Text.Instance.Position = UDim2New(0.5, 0, 1, -2)
-                        Value.Items.Text.Instance.AnchorPoint = Vector2New(0.5, 1)
-                        Value.Items.Icon.Instance.AnchorPoint = Vector2New(0.5, 0.5)
-                        Value.Items.Gradient.Instance.Rotation = -90
-                        
-                        if Value.Active then 
-                            Value.Items.Icon.Instance.Size = UDim2New(0, 32, 0, 32)
-                            Value.Items.Icon.Instance.Position = UDim2New(0.5, 0, 0.5, 0)
-                            Value.Items.Text.Instance.TextTransparency = 1
-                        else
-                            Value.Items.Icon.Instance.Size = UDim2New(0, 24, 0, 24)
-                            Value.Items.Icon.Instance.Position = UDim2New(0.5, 0, 0.5, -8)
-                            Value.Items.Text.Instance.TextTransparency = 0
-                        end
-                    end
-                elseif CurrentAlignment == "LeftTabs" or CurrentAlignment == "RightTabs" then
-                    for Index, Value in Window.Pages do
-                        Value.Items.Inactive.Instance.Parent = Items[CurrentAlignment].Instance
-                        Value.Items.Inactive.Instance.Size = UDim2New(0, 200, 0, 40)
-
-                        Value.Items.Text.Instance.Position = UDim2New(45, 0, 0.5, 0)
-                        Value.Items.Text.Instance.AnchorPoint = Vector2New(0, 0.5)
-
-                        Value.Items.Icon.Instance.AnchorPoint = Vector2New(0, 0.5)
-                        Value.Items.Icon.Instance.Position = UDim2New(16, 0, 0.5, 0)
-                        Value.Items.Icon.Instance.Size = UDim2New(0, 18, 0, 18)
-
-                        Value.Items.Gradient.Instance.Rotation = 0
-                    end
-                        
-                end
-            end
-
-            function Window:UpdateFrameSide(OldFrame, NewFrame)
-                OldFrame.Instance.Visible = false 
-                NewFrame.Instance.Visible = true
-                Window:UpdateTabs(Window.CurrentAlignment)
-            end
-
-            function Window:UpdateHighlight(CurrentFrame, Bool)
-                if Bool then
-                    CurrentFrame.Instance.Visible = false 
-                    Items["PagePlaceholder"].Instance.Visible = true
-                else
-                    CurrentFrame.Instance.Visible = true 
-                    Items["PagePlaceholder"].Instance.Visible = false
-                end
-            end
-
-            for Index, Value in {"Left", "Top", "Bottom", "Right"} do 
-                local TabDragging = false
-                local TabItem = Items[Value.."Tabs"]
-                local SelectedParent
-
-                TabItem:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 then 
-                        TabItem.Instance.Parent = Library.Holder.Instance
-                        Window:UpdateHighlight(TabItem, true)
-                        Items["PagePlaceholder"]:Tween(nil, {BackgroundTransparency = 0.3})
-                        TabDragging = true 
-                    end
-                end)
-
-                TabItem:Connect("InputEnded", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        TabDragging = false
-
-                        if SelectedParent then
-                            Items["PagePlaceholder"]:Tween(nil, {BackgroundTransparency = 1})
-                            Window:UpdateHighlight(TabItem, false)
-                            Window:UpdateFrameSide(TabItem, Items[SelectedParent])
-                            Window.CurrentAlignment = SelectedParent
-                        end
-                    end                    
-                end)
-
-                Library:Connect(UserInputService.InputChanged, function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseMovement and TabDragging then 
-                        SelectedParent = Window:GetClosestFrame(Vector2New(Input.Position.X, Input.Position.Y - 36))
-                        local TargetSize
-                        local TargetPosition
-                        local TargetAnchorPoint
-
-                        if SelectedParent == "LeftTabs" then
-                            TargetSize = UDim2New(0, 225, 1, 0)
-                            TargetPosition = UDim2New(0, 0, 0, 0)
-                            TargetAnchorPoint = Vector2New(1, 0)
-                        elseif SelectedParent == "RightTabs" then
-                            TargetSize = UDim2New(0, 225, 1, 0)
-                            TargetPosition = UDim2New(1, 0, 0, 0)
-                            TargetAnchorPoint = Vector2New(0, 0)
-                        elseif SelectedParent == "TopTabs" then
-                            TargetSize = UDim2New(1, 0, 0, 80)
-                            TargetPosition = UDim2New(0, 0, 0, 0)
-                            TargetAnchorPoint = Vector2New(0, 1)
-                        elseif SelectedParent == "BottomTabs" then
-                            TargetSize = UDim2New(1, 0, 0, 90)
-                            TargetPosition = UDim2New(0, 0, 1, 0)
-                            TargetAnchorPoint = Vector2New(0, 0)
-                        end
-                        
-                        Items["PagePlaceholder"].Instance.AnchorPoint = TargetAnchorPoint
-                        Items["PagePlaceholder"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = TargetSize})
-                        Items["PagePlaceholder"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = TargetPosition})
-                    end
-                end)
-            end
-            --]]
-
             function Window:Init()
                 for __, Value in Window.Pages do 
                     if Value.Active then 
@@ -5042,7 +4844,7 @@ Page.TabButton = Items["Inactive"]
         Name = "\0",
         Active = true,
         AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollBarThickness = IsMobile and 6 or 4, -- было 0, ставим реальную толщину, как у LeftTabs
+        ScrollBarThickness = IsMobile and 6 or 4,
         BorderColor3 = FromRGB(0, 0, 0),
         BackgroundTransparency = 1,
         Size = UDim2New(0, 100, 0, 100),
@@ -5073,9 +4875,6 @@ end
             local Debounce = false
 
             function Page:Turn(Bool)
-                -- [FIX] раньше тут был return при Debounce: если быстро кликнуть по
-                -- вкладкам, старая страница игнорировала "выключись" и оставалась
-                -- активной. FadeItem теперь сам корректно перебивает анимацию.
                 if Page.Active == Bool and Items["Page"].Instance.Visible == Bool then
                     return
                 end
@@ -6508,8 +6307,6 @@ end
                     
                     local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -7411,8 +7208,6 @@ end
                 
                 local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -9577,7 +9372,6 @@ end)
             })
         end
 
-        -- ==================== SIDE 1 : UI+ ====================
         local ExtraSection = Page:Section({Name = "Extra", Side = 1, icon = "https://i.postimg.cc/763r3Gbj/Bez-imeni-1.png"}) do
 
             ExtraSection:Slider({
