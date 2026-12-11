@@ -1,4 +1,4 @@
-local Library do ----122
+local Library do ----123
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -74,7 +74,7 @@ end
         ToClean = { },
         PostLoadHooks = { },
 
-        MenuKeybind = tostring(Enum.KeyCode.Insert), 
+        MenuKeybind = tostring(Enum.KeyCode.Z), 
 
         Flags = { },
 
@@ -4032,88 +4032,6 @@ end
                     return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
                 end})
 
-                Items["SettingsButton"] = Instances:Create("TextButton", {
-                    Parent = Items["MainFrame"].Instance,
-                    Name = "\0",
-                    FontFace = Library.Font,
-                    TextColor3 = FromRGB(0, 0, 0),
-                    BorderColor3 = FromRGB(0, 0, 0),
-                    Text = "",
-                    AutoButtonColor = false,
-                    AnchorPoint = Vector2New(1, 0),
-                    BorderSizePixel = 0,
-                    BackgroundTransparency = 0.20000000298023224,
-                    Position = UDim2New(1, IsMobile and -58 or -52, 0, 10),
-Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
-                    ZIndex = 2,
-                    TextSize = Library.TextSize.Normal,
-                    BackgroundColor3 = FromRGB(27, 25, 29)
-                })  Items["SettingsButton"]:AddToTheme({BackgroundColor3 = "Element"})
-                
-                Instances:Create("UICorner", {
-                    Parent = Items["SettingsButton"].Instance,
-                    Name = "\0",
-                    CornerRadius = UDimNew(0, 8)
-                })
-                
-                Items["SettingsIcon"] = Instances:Create("ImageLabel", {
-                    Parent = Items["SettingsButton"].Instance,
-                    Name = "\0",
-                    ImageColor3 = FromRGB(240, 240, 240),
-                    ImageTransparency = 0.30000001192092896,
-                    BorderColor3 = FromRGB(0, 0, 0),
-                    Size = UDim2New(0, 15, 0, 14),
-                    AnchorPoint = Vector2New(0.5, 0.5),
-                    Image = "rbxassetid://122669828593160",
-                    BackgroundTransparency = 1,
-                    Position = UDim2New(0.5, 0, 0.5, 0),
-                    ZIndex = 3,
-                    BorderSizePixel = 0,
-                    BackgroundColor3 = FromRGB(255, 255, 255)
-                })  Items["SettingsIcon"]:AddToTheme({ImageColor3 = "Text"})
-
-                Items["SettingsIconAccent"] = Instances:Create("Frame", {
-                    Parent = Items["SettingsButton"].Instance,
-                    Name = "\0",
-                    BorderColor3 = FromRGB(0, 0, 0),
-                    AnchorPoint = Vector2New(0.5, 0.5),
-                    BorderSizePixel = 0,
-                    Position = UDim2New(0.5, 0, 0.5, 0),
-                    Size = UDim2New(0, 0, 0, 0),
-                    ZIndex = 2,
-                    BackgroundTransparency = 1,
-                    BackgroundColor3 = FromRGB(255, 255, 255)
-                })
-
-                Instances:Create("UICorner", {
-                    Parent = Items["SettingsIconAccent"].Instance,
-                    Name = "\0",
-                    CornerRadius = UDimNew(0, 8)
-                })
-
-                Instances:Create("UIGradient", {
-                    Parent = Items["SettingsIconAccent"].Instance,
-                    Name = "\0",
-                    Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(255, 255, 255)), RGBSequenceKeypoint(1, FromRGB(143, 143, 143))},
-                    Rotation = -115
-                }):AddToTheme({Color = function()
-                    return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
-                end})
-
-                Items["SettingsButton"]:OnHover(function()
-                    Items["SettingsIconAccent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                        Size = UDim2New(1, 0, 1, 0),
-                        BackgroundTransparency = 0
-                    })
-                end)
-
-                Items["SettingsButton"]:OnHoverLeave(function()
-                    Items["SettingsIconAccent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                        Size = UDim2New(0, 0, 0, 0),
-                        BackgroundTransparency = 1
-                    })
-                end)
-
                 Items["CloseButton"]:OnHover(function()
                     Items["CloseIconAccent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                         Size = UDim2New(1, 0, 1, 0),
@@ -4128,337 +4046,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                     })
                 end)
                 
-                local Settings = {
-                    IsOpen = false,
-                    Name = ""..#Library.Sections,
-                    Items = { },
-                    IsSettings = true,
-                    Elements = { }
-                }
-
-                local SettingsItems = { }
-                do
-                    SettingsItems["Settings"] = Instances:Create("Frame", {
-                        Parent = Library.UnusedHolder.Instance,
-                        Name = "\0",
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        AnchorPoint = Vector2New(0.5, 0.5),
-                        BorderSizePixel = 0,
-                        Position = UDim2New(0.8949604630470276, 0, 0.2945185601711273, 0),
-                        Size = UDim2New(0, 245, 0, 159),
-                        ZIndex = 2,
-                        AutomaticSize = Enum.AutomaticSize.Y,
-                        BackgroundColor3 = FromRGB(21, 21, 24)
-                    }) SettingsItems["Settings"]:AddToTheme({BackgroundColor3 = "Section Background 2"})
-                    
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["Settings"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 10)
-                    })
-                    
-                    SettingsItems["CloseButton"] = Instances:Create("TextButton", {
-                        Parent = SettingsItems["Settings"].Instance,
-                        Name = "\0",
-                        FontFace = Library.Font,
-                        TextColor3 = FromRGB(0, 0, 0),
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        Text = "",
-                        AutoButtonColor = false,
-                        AnchorPoint = Vector2New(0, 1),
-                        BorderSizePixel = 0,
-                        Position = UDim2New(0, 8, 1, -8),
-                        Size = UDim2New(1, -16, 0, 32),
-                        ZIndex = 2,
-                        TextSize = Library.TextSize.Normal,
-                        BackgroundColor3 = FromRGB(27, 26, 29)
-                    }) SettingsItems["CloseButton"]:AddToTheme({BackgroundColor3 = "Element"})
-                    
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 7)
-                    })
-                    
-                    SettingsItems["Text"] = Instances:Create("TextLabel", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        FontFace = Library.Font,
-                        TextColor3 = FromRGB(240, 240, 240),
-                        TextTransparency = 0.30000001192092896,
-                        Text = "Close",
-                        AutomaticSize = Enum.AutomaticSize.X,
-                        Size = UDim2New(0, 0, 0, 15),
-                        AnchorPoint = Vector2New(0.5, 0.5),
-                        BorderSizePixel = 0,
-                        BackgroundTransparency = 1,
-                        Position = UDim2New(0.5, 0, 0.5, 0),
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        ZIndex = 2,
-                        TextSize = Library.TextSize.Normal,
-                        BackgroundColor3 = FromRGB(255, 255, 255)
-                    })
-                    
-                    SettingsItems["Content"] = Instances:Create("ScrollingFrame", {
-                        Parent = SettingsItems["Settings"].Instance,
-                        Name = "\0",
-                        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-                        Selectable = false,
-                        Size = UDim2New(1, -8, 1, -46),
-                        Position = UDim2New(0, 4, 0, 4),
-                        ScrollBarThickness = IsMobile and 5 or 3,
-                        BackgroundColor3 = FromRGB(255, 255, 255),
-                        BackgroundTransparency = 1,
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        BorderSizePixel = 0,
-                        CanvasSize = UDim2New(0, 0, 0, 0)
-                    })  SettingsItems["Content"]:AddToTheme({ScrollBarImageColor3 = "Accent"})
-                    
-                    Instances:Create("UIListLayout", {
-                        Parent = SettingsItems["Content"].Instance,
-                        Name = "\0",
-                        Padding = UDimNew(0, 4),
-                        SortOrder = Enum.SortOrder.LayoutOrder
-                    })                    
-                    
-                    Instances:Create("UIPadding", {
-                        Parent = SettingsItems["Content"].Instance,
-                        Name = "\0",
-                        PaddingTop = UDimNew(0, 4),
-                        PaddingBottom = UDimNew(0, 4),
-                        PaddingRight = UDimNew(0, 4),
-                        PaddingLeft = UDimNew(0, 4)
-                    })
-
-                    SettingsItems["Accent"] = Instances:Create("Frame", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        Size = UDim2New(0, 0, 0, 0),
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        ZIndex = 2,
-                        BorderSizePixel = 0,
-                        BackgroundTransparency = 1,
-                        BackgroundColor3 = FromRGB(255, 255, 255),
-                        AnchorPoint = Vector2New(0.5, 0.5),
-                        Position = UDim2New(0.5, 0, 0.5, 0)
-                    })  --SettingsItems["Accent"]:AddToTheme({BackgroundColor3 = "Accent"})
-    
-                    SettingsItems["Gradient"] = Instances:Create("UIGradient", {
-                        Parent = SettingsItems["Accent"].Instance,
-                        Name = "\0",
-                        Enabled = true,
-                        Rotation = -115,
-                        Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(255, 255, 255)), RGBSequenceKeypoint(1, FromRGB(143, 143, 143))}
-                    })  SettingsItems["Gradient"]:AddToTheme({Color = function()
-                        return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
-                    end})
-
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["Accent"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 7)
-                    })
-    
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 7)
-                    })
-
-                    SettingsItems["CloseButton"]:OnHover(function()
-                        SettingsItems["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2New(1, 0, 1, 0), BackgroundTransparency = 0})
-                    end)
-    
-                    SettingsItems["CloseButton"]:OnHoverLeave(function()
-                        SettingsItems["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2New(0, 0, 0, 0), BackgroundTransparency = 1})
-                    end)
-
-                    local RenderStepped 
-                    local Debounce = false
-    
-                    function Settings:SetOpen(Bool)
-                        if Debounce then 
-                            return
-                        end
-        
-                        Settings.IsOpen = Bool
-        
-                        Debounce = true 
-        
-                        if Settings.IsOpen then 
-                            for Index, Value in Settings.Elements do
-                                Value:RefreshPosition(true)
-                                task.wait(0.03)
-                            end
-    
-                            SettingsItems["Settings"].Instance.Visible = true
-                            SettingsItems["Settings"].Instance.Parent = Library.Holder.Instance
-                            
-                            RenderStepped = RunService.RenderStepped:Connect(function()
-                                local Popup = SettingsItems["Settings"].Instance
-                                local S = Library:SyncPopupScale(Popup)
-                                local Btn = Items["SettingsButton"].Instance
-                                local Area = GetScreenArea()
-
-                                local PW = math.clamp(Area.X / S - 16, 200, 325)
-                                local PH = math.clamp(Area.Y / S - 16, 120, 230)
-                                local PWs, PHs = PW * S, PH * S
-
-                                -- правый край панели = правый край кнопки, верх - чуть ниже кнопки
-                                local Left = Btn.AbsolutePosition.X + Btn.AbsoluteSize.X - PWs
-                                local Top = Btn.AbsolutePosition.Y + Btn.AbsoluteSize.Y + 6 * S
-                                Left = MathClamp(Left, 6, math.max(6, Area.X - PWs - 6))
-                                Top = MathClamp(Top, 6, math.max(6, Area.Y - PHs - 6))
-
-                                Popup.Position = UDim2New(0, Left + PWs / 2, 0, Top + PHs / 2)
-                                Popup.Size = UDim2New(0, PW, 0, PH)
-                            end)
-        
-                            for Index, Value in Library.OpenFrames do 
-                                if Value ~= Settings then 
-                                    Value:SetOpen(false)
-                                end
-                            end
-        
-                            Library.OpenFrames[Settings] = Settings 
-                        else
-                            for Index, Value in Settings.Elements do
-                                Value:RefreshPosition(false)
-                            end
-    
-                            if Library.OpenFrames[Settings] then 
-                                Library.OpenFrames[Settings] = nil
-                            end
-        
-                            if RenderStepped then 
-                                RenderStepped:Disconnect()
-                                RenderStepped = nil
-                            end
-                        end
-        
-                        local Descendants = SettingsItems["Settings"].Instance:GetDescendants()
-                        TableInsert(Descendants, SettingsItems["Settings"].Instance)
-        
-                        local NewTween
-        
-                        for Index, Value in Descendants do 
-                            local TransparencyProperty = Tween:GetProperty(Value)
-        
-                            if not TransparencyProperty then
-                                continue 
-                            end
-        
-                            if not Value.ClassName:find("UI") then 
-                                Value.ZIndex = Settings.IsOpen and 7 or 1
-                                SettingsItems["Text"].Instance.ZIndex = 8
-                            end
-        
-                            if type(TransparencyProperty) == "table" then 
-                                for _, Property in TransparencyProperty do 
-                                    NewTween = Tween:FadeItem(Value, Property, Bool, Library.FadeSpeed)
-                                end
-                            else
-                                NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, Library.FadeSpeed)
-                            end
-                        end
-                        
-                        local CompletedSignal = NewTween and NewTween.Tween.Completed
-
-                local function WhenFadeDone(FadeCallback)
-                    if CompletedSignal then
-                        CompletedSignal:Connect(FadeCallback)
-                    else
-                        task.delay(Library.FadeSpeed or 0.2, FadeCallback)
-                    end
-                end
-
-                WhenFadeDone(function()
-                            Debounce = false 
-                            SettingsItems["Settings"].Instance.Visible = Settings.IsOpen
-                            task.wait(0.2)
-                            SettingsItems["Settings"].Instance.Parent = not Settings.IsOpen and Library.UnusedHolder.Instance or Library.Holder.Instance
-                        end)
-                    end
-    
-                    Library:TapConnect(SettingsItems["CloseButton"], function()
-                        Settings:SetOpen(false)
-                    end)
-    
-                    Library:TapConnect(Items["SettingsButton"], function()
-                        Settings:SetOpen(not Settings.IsOpen)
-                    end)
-    
-                    Settings.Items = SettingsItems
-                    setmetatable(Settings, Library.Sections)
-                end
-
-                Settings:Label("First gradient color"):Colorpicker({
-                    Flag = "AccentColor",
-                    Default = Library.Theme.Accent,
-                    Callback = function(Color)
-                        Library.Theme.Accent = Color
-                        Library:ChangeTheme("Accent", Color)
-                    end
-                })
-
-                Settings:Label("Second gradient color"):Colorpicker({
-                    Flag = "AccentGradientColor",
-                    Default = Library.Theme.AccentGradient,
-                    Callback = function(Color)
-                        Library.Theme.AccentGradient = Color
-                        Library:ChangeTheme("AccentGradient", Color)
-                    end
-                })
-
-                Settings:Dropdown({
-                    Name = "Font weight",
-                    Flag = "FontStyle",
-                    Default = "SemiBold",
-                    Items = {"Light", "Regular", "SemiBold"},
-                    Callback = function(Value)
-                        local FontData = Library.Fonts[Value]
-
-                        if FontData then
-                            Library.Font = FontData
-                            Library:UpdateText()
-                        end
-                    end
-                })
-
-                Settings:Slider({
-                    Name = "Background Transparency",
-                    Default = 0.12,
-                    Decimals = 0.01,
-                    Max = 1,
-                    Min = 0,
-                    Suffix = "%",
-                    Flag = "BackgroundTransparency",
-                    Callback = function(Value)
-                        Window:SetTransparency(Value)
-                    end
-                })
-
-                Settings:Keybind({
-                    Name = "Menu Keybind",
-                    Flag = "MenuBind",
-                    Default = Enum.KeyCode.Z,
-                    Callback = function(Value)
-                        if not Window.SetOpen then return end
-
-                        local BindData = Library.Flags and Library.Flags["MenuBind"]
-                        local Mode = (type(BindData) == "table" and BindData.Mode) or "Toggle"
-
-                        if Mode == "Hold" then
-                            Window:SetOpen(Value and true or false)
-                        elseif Mode == "Always" then
-                            Window:SetOpen(true)
-                        else
-                            -- тогглим от РЕАЛЬНОГО состояния окна, а не от Toggled кейбинда
-                            Window:SetOpen(not Window.IsOpen)
-                        end
-                    end
-                })
-
                 Window.Items = Items
             end
             
@@ -4587,43 +4174,38 @@ end
             end
 
             local MenuKeybindConnection = Library:Connect(UserInputService.InputBegan, function(Input)
-    if Input.UserInputState ~= nil and Input.UserInputState ~= Enum.UserInputState.Begin then
-        return
-    end
+                if Input.UserInputState ~= nil and Input.UserInputState ~= Enum.UserInputState.Begin then
+                    return
+                end
 
-    local BindData = Library.Flags and Library.Flags["MenuBind"]
-    local BindKey = (type(BindData) == "table" and BindData.Key) or nil
+                -- идёт выбор клавиши в поле Menu key - меню не трогаем
+                if Library.MenuKeyListening then
+                    return
+                end
 
-    -- если эта же клавиша уже обрабатывается элементом Menu Keybind - выходим
-    if BindKey and (tostring(Input.KeyCode) == BindKey or tostring(Input.UserInputType) == BindKey) then
-        return
-    end
+                -- печатаем в каком-то текстовом поле - меню не трогаем
+                if UserInputService:GetFocusedTextBox() then
+                    return
+                end
 
-    if (Input.KeyCode and tostring(Input.KeyCode) == Library.MenuKeybind) 
-       or (Input.UserInputType and tostring(Input.UserInputType) == Library.MenuKeybind) then
-        
-        -- Защита от двойного нажатия
-        if tick() - (Window.LastToggle or 0) < 0.2 then
-            return
-        end
-        Window.LastToggle = tick()
+                if (Input.KeyCode and tostring(Input.KeyCode) == Library.MenuKeybind)
+                   or (Input.UserInputType and tostring(Input.UserInputType) == Library.MenuKeybind) then
 
-        Window:SetOpen(not Window.IsOpen)
-    end
-end)
+                    -- Защита от двойного нажатия
+                    if tick() - (Window.LastToggle or 0) < 0.2 then
+                        return
+                    end
+                    Window.LastToggle = tick()
+
+                    Window:SetOpen(not Window.IsOpen)
+                end
+            end)
 
             Window:SetCenter()
             task.wait()
             Window.IsOpen = false
             Window:SetOpen(true)
 
-            -- синхронизируем состояние кейбинда с тем, что меню уже открыто
-            task.defer(function()
-                local BindData = Library.Flags and Library.Flags["MenuBind"]
-                if type(BindData) == "table" then
-                    BindData.Toggled = true
-                end
-            end)
             return setmetatable(Window, Library)
         end
 
@@ -8786,6 +8368,8 @@ end)
                 })  Items["Input"]:AddToTheme({TextColor3 = "Text"})               
             end
             
+            Textbox.Input = Items["Input"]
+
             function Textbox:Get()
                 return Textbox.Value
             end
@@ -10367,6 +9951,105 @@ end)
 
         local ExtraSection = Page:Section({Name = "Extra", Side = 1, icon = "https://i.postimg.cc/763r3Gbj/Bez-imeni-1.png"}) do
 
+            ExtraSection:Label("Menu key")
+
+            local MenuKeyName = "Z"
+            local MenuKeyListenToken = 0
+            local MenuKeyListening = false
+            local MenuKeyPlaceholder = "Click here, then press a key"
+
+            local function KeyCodeFromName(Name)
+                if type(Name) ~= "string" or Name == "" then
+                    return nil
+                end
+
+                local Ok, Key = pcall(function()
+                    return Enum.KeyCode[Name]
+                end)
+
+                if Ok and Key and Key ~= Enum.KeyCode.Unknown then
+                    return Key
+                end
+
+                return nil
+            end
+
+            local MenuKeyBox
+            MenuKeyBox = ExtraSection:Textbox({
+                Flag = "MenuKey",
+                Default = "Z",
+                Finished = true,
+                Placeholder = MenuKeyPlaceholder,
+                Tooltip = "Click the field, press a key - it will show / hide the menu",
+                Callback = function(Value)
+                    -- сюда же приходит значение из конфига; мусор и пустая строка игнорируются
+                    local Key = KeyCodeFromName(Value)
+
+                    if Key then
+                        MenuKeyName = Key.Name
+                        Library.MenuKeybind = tostring(Key)
+                    end
+                end
+            })
+
+            local MenuKeyInput = MenuKeyBox.Input.Instance
+
+            Library:Connect(MenuKeyInput.Focused, function()
+                MenuKeyListening = true
+                MenuKeyListenToken += 1
+                Library.MenuKeyListening = true
+
+                MenuKeyInput.Text = ""
+                MenuKeyInput.PlaceholderText = "Press a key..."
+            end)
+
+            Library:Connect(MenuKeyInput.FocusLost, function()
+                MenuKeyListening = false
+                MenuKeyInput.PlaceholderText = MenuKeyPlaceholder
+
+                local Token = MenuKeyListenToken
+
+                -- возвращаем в поле актуальное имя клавиши (после Enter/Escape или нажатия бинда)
+                task.delay(0.1, function()
+                    MenuKeyBox:Set(MenuKeyName)
+                end)
+
+                -- флаг держим чуть дольше, чтобы само нажатие бинда не скрыло меню
+                task.delay(0.3, function()
+                    if Token == MenuKeyListenToken then
+                        Library.MenuKeyListening = false
+                    end
+                end)
+            end)
+
+            Library:Connect(UserInputService.InputBegan, function(Input)
+                if not MenuKeyListening then
+                    return
+                end
+
+                if Input.UserInputType ~= Enum.UserInputType.Keyboard then
+                    return
+                end
+
+                local Code = Input.KeyCode
+
+                if Code == Enum.KeyCode.Unknown then
+                    return
+                end
+
+                MenuKeyListening = false
+                Window.LastToggle = tick()
+
+                -- Escape / Enter - отмена, остаётся прежняя клавиша
+                if Code ~= Enum.KeyCode.Escape and Code ~= Enum.KeyCode.Return then
+                    MenuKeyName = Code.Name
+                    Library.MenuKeybind = tostring(Code)
+                end
+
+                MenuKeyInput:ReleaseFocus()
+            end)
+
+
             ExtraSection:Slider({
                 Name = "UI Scale",
                 Tooltip = "Масштаб всего окна",
@@ -10638,7 +10321,7 @@ InfoSection:Image({
 
 InfoSection:Paragraph({
     Name = "Meowl Sploit",
-    Text = "You can change the key combination used to open the menu in the Settings tab. On mobile, simply use the floating button instead."
+    Text = "You can change the key combination used to open the menu in the UI tab. On mobile, simply use the floating button instead."
 })
 
 InfoSection:Divider()
