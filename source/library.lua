@@ -1,4 +1,4 @@
-local Library do ----121
+local Library do ----122
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -9280,58 +9280,728 @@ end)
     "Grape", "Steel", "Peach", "Nebula", "Mint"
 }
 
-        local BackgroundPresets = {
-            ["None"]       = "",
-            ["Komaru"]     = "https://i.pinimg.com/736x/45/54/22/455422b179773ef4d869da5f045c0a87.jpg",
-            ["Colette"]    = "https://wimg.rule34.xxx//samples/2118/sample_51a5204c1e81bddee13b7917bf9a2dab.jpg?12937938",
-            ["Cool Cat"]   = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQSJC4BF9BZKrLhTM1CfGXq99AmAa5LUa5xSF3fB9Iv--C4Y7_JsCfU8WM5&s=10",
-            ["Manul"]      = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT7DUQIPkF7LEDBmIwTvsnAqy0-x3HqnWOGtFqeuj-43VaTxs7vutkEJHct&s=10",
-            ["Kimono girl"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/4c6bd678919010d9f7cd7fd691eec647ce972634.jpg",
-            ["Pink Forest"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/592660/08b604ae36bf422340ece2500abe06f74db32d21.jpg",
-            ["Cherry blossom"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1451160/b62b4c80386fcfe43305119da5a175cd60c762ef.jpg",
-            ["Sky 2"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a19ecc90dd9ba74cc4f2555309494bad7f181b36.jpg",
-            ["Meteor Shower"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/386480/119a5e4828facc5f55a992cb27d4a4b25dd57241.jpg",
-            ["hellolady09"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/783120/af467105962854ada8e20e5d76e5fdf3080c3a15.jpg",
-            ["waiter"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/836c12da5ed7086e3aa23be74b8f7dfd021ee3cd.jpg",
-            ["Violet space!"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/814ae91d5b72ed0ab13abfd7bedc1d1eb759101a.jpg",
-            ["Cloudy Sky"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/963690/16e8267f1d5da51ed0eb24f46184f44fc4338541.jpg",
-            ["Maid"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/c71963b9fba8b79bc480e363d16f9faac5f44445.jpg",
-            ["暗泽之上，荼蘼盛开"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/645690/06e52a6057125c91e4d88fd00e1f486bdee9a654.jpg",
-            ["Kama"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/574310/3ef665fb33673b4dd67dbe6395f7841534cc6500.jpg",
-            ["Twilight Forest"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/38501ffcc231fb7a519c6d7a531cada4edcc42ed.jpg",
-            ["Omensight's Voden"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/455820/035b78eff6f984ec077bf01c8a7bbc12629eed72.jpg",
-            ["xuemei background"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1138080/5c5fe7fb30ef98ebb3fe5a333f985056f668f5fd.jpg",
-            ["Red Moon Rising"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/485630/100bfd0fb764b30751b39e2b7b1e0bc1aa5f8792.jpg",
-            ["The Dimension"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/454230/a4eb017fae148680b9e48a39ac857e34ddf0cc68.jpg",
-            ["Space clouds"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/469890/efe44b17b3c844055387e904a558a1801b4288b9.jpg",
-            ["Idol"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328530/71ed3e4f9b0bbf7a01fd1a9c864a2081a3ef0e5c.jpg",
-            ["Shunsetsuhen"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1031480/2f34e01a7188eb567595e0f2938d84650db50904.jpg",
-            ["Draetheus V"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/277430/8180d4ba76bb9eefccd9ccad5b4c4dd1228ba302.jpg",
-            ["Rest my Hero"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1054050/e77a2dfc806e924ca9ac8adf5d45c497d6d19c92.jpg",
-            ["Shy"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/b3bc5a3202bb4519e3fc7091c1cd6b46b52dec08.jpg",
-            ["Artistic Maiden"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/685680/1d56ee485ec1d347a6122353a76baec76d05bf4e.jpg",
-            ["Stellar"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/374050/176e2db29a385b70d31dddca063556ef1111ec02.jpg",
-            ["Green space!"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/7a59920d91b49e211ecdcb7f0f7f655af3925298.jpg",
-            ["Paragon"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328670/c63422cc646706b8cc99bca0a626caaf0a190633.jpg",
-            ["Gazing Sun"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/582270/3ef3f78606fc5ce8d668f6a1ac0e5e13e1d24727.jpg",
-            ["Eden"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/315810/183c2345205822bbbd38e7cc464f9927339cf889.jpg",
-            ["Vanilla, Chocolat"]   = "https://c4.wallpaperflare.com/wallpaper/851/80/843/vanilla-neko-para-neko-para-anime-anime-girls-wallpaper-preview.jpg",
-            ["The Coffin of andy and Leyley"]      = "https://wallpaperaccess.com/full/25774870.jpg",
-            ["Space 1"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a6317be5d9441ed221855af911e0e6cadea274c3.jpg",
-            ["Forest Sunrise"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/3667ec44115994012f6bc9b9811cf104f639c7a0.jpg",
-            ["Patricia"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1010600/3d8713ffcda749bd51aad31695cadb195e13fdc8.jpg",
-            ["Forest"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/960990/02fff5d870d64d22355ce8c82dc93ec3d9dd476c.jpg",
-            ["Distant Galaxy"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/372480/17468a65ef0c259e2f74bd713008d7b9725843f2.jpg",
-            ["NGC 1275"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/377570/9bc4053156b36ed26b9399e0c916dc2e58d70a76.jpeg",
-            ["Singing is the best"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/943980/c72bade163febce3264916971f153e9b13741742.jpg",
-            ["homeparty"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/820770/a674a281510f6be4ab9765537a05f74c8cf55250.jpg",
-            ["Twin Moons"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/313630/56c44cbe838d1c7ffc6033cbf05aadc1afb82705.jpg",
-            ["Nyan Space"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/415420/65ac4e5dda94a9c69b262bd17444d6108a4eadce.jpg",
-            ["Spirit Dance"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/785840/24fe2ce3389df1dd18919a9628a7f52ff08abc46.jpg",
-            ["Sakura Magical Beach"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/581520/667f4d1663a55b5f18073e6e8065603e416e8dc4.jpg",
-            ["Aisia Mayfield"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/487430/24563675b825e23ca4ca05dd2e648d83ea06d9ed.jpg",
-            ["USSR"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/244410/630436567ca4f651f18b597c752247e2cca6ce74.jpg",
-            ["Frozen Skies"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/389650/65bae7f0e62cd8c96d83819e1bd67c507399a495.jpg",
+        -- ==================== THEME PRESETS ====================
+        -- Один список: фон + цвета интерфейса. Новый пресет добавляется ОДНОЙ записью,
+        -- в списке dropdown он появится сам. Url - ссылка на картинку фона, остальное
+        -- (все поля необязательные) - цвета, ровно как в схемах вроде Mono:
+        --   ["Colette"] = {
+        --       Url = "https://...jpg",
+        --       ["Accent"] = FromRGB(255, 120, 160),          -- первый цвет градиента
+        --       ["AccentGradient"] = FromRGB(160, 90, 255),   -- второй цвет градиента
+        --       ["Background 2"] = FromRGB(9, 9, 11),
+        --       ["Background"] = FromRGB(15, 15, 17),
+        --       ["Section Background 2"] = FromRGB(24, 24, 27),
+        --       ["Section Background"] = FromRGB(19, 19, 22),
+        --       ["Section Top"] = FromRGB(28, 28, 31),
+        --       ["Element"] = FromRGB(33, 33, 37),
+        --       ["Outline"] = FromRGB(44, 44, 48),
+        --       ["Text"] = FromRGB(244, 244, 245),
+        --   },
+        -- Можно указать только часть ключей: остальные останутся как были.
+        -- Вместо ключей можно написать Scheme = "Rose" (готовая схема из Color Scheme)
+        -- или Interface = FromRGB(...) (быстро: все фоны считаются из одного цвета).
+        local ThemePresets = {
+            ["None"]       = { Url = "" },
+            ["Komaru"]     = {
+                Url = "https://i.pinimg.com/736x/45/54/22/455422b179773ef4d869da5f045c0a87.jpg",
+                -- цвета как в схеме Rose
+                ["AccentGradient"] = FromRGB(251, 146, 190),
+                ["Accent"] = FromRGB(244, 63, 118),
+                ["Background 2"] = FromRGB(16, 8, 12),
+                ["Background"] = FromRGB(22, 13, 18),
+                ["Section Background 2"] = FromRGB(32, 19, 26),
+                ["Section Background"] = FromRGB(27, 16, 22),
+                ["Section Top"] = FromRGB(38, 22, 30),
+                ["Element"] = FromRGB(45, 27, 36),
+                ["Outline"] = FromRGB(58, 36, 46),
+                ["Text"] = FromRGB(247, 235, 241),
+            },
+            ["Colette"]    = {
+                Url = "https://wimg.rule34.xxx//samples/2118/sample_51a5204c1e81bddee13b7917bf9a2dab.jpg?12937938",
+                -- цвета как в схеме Peach
+                ["AccentGradient"] = FromRGB(254, 202, 182),
+                ["Accent"] = FromRGB(251, 146, 120),
+                ["Background 2"] = FromRGB(17, 11, 9),
+                ["Background"] = FromRGB(24, 16, 13),
+                ["Section Background 2"] = FromRGB(37, 25, 20),
+                ["Section Background"] = FromRGB(31, 21, 17),
+                ["Section Top"] = FromRGB(43, 29, 24),
+                ["Element"] = FromRGB(51, 35, 29),
+                ["Outline"] = FromRGB(69, 47, 39),
+                ["Text"] = FromRGB(252, 240, 234),
+            },
+            ["Cool Cat"]   = {
+                Url = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQSJC4BF9BZKrLhTM1CfGXq99AmAa5LUa5xSF3fB9Iv--C4Y7_JsCfU8WM5&s=10",
+                -- цвета как в схеме Ocean
+                ["AccentGradient"] = FromRGB(94, 234, 212),
+                ["Accent"] = FromRGB(20, 184, 166),
+                ["Background 2"] = FromRGB(6, 14, 18),
+                ["Background"] = FromRGB(10, 20, 26),
+                ["Section Background 2"] = FromRGB(17, 30, 37),
+                ["Section Background"] = FromRGB(13, 25, 31),
+                ["Section Top"] = FromRGB(19, 34, 42),
+                ["Element"] = FromRGB(24, 42, 50),
+                ["Outline"] = FromRGB(32, 52, 60),
+                ["Text"] = FromRGB(226, 244, 245),
+            },
+            ["Manul"]      = {
+                Url = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT7DUQIPkF7LEDBmIwTvsnAqy0-x3HqnWOGtFqeuj-43VaTxs7vutkEJHct&s=10",
+                -- цвета как в схеме Coffee
+                ["AccentGradient"] = FromRGB(231, 196, 155),
+                ["Accent"] = FromRGB(193, 138, 89),
+                ["Background 2"] = FromRGB(14, 11, 8),
+                ["Background"] = FromRGB(20, 16, 12),
+                ["Section Background 2"] = FromRGB(31, 25, 19),
+                ["Section Background"] = FromRGB(26, 21, 16),
+                ["Section Top"] = FromRGB(36, 29, 22),
+                ["Element"] = FromRGB(44, 35, 27),
+                ["Outline"] = FromRGB(58, 47, 36),
+                ["Text"] = FromRGB(245, 238, 229),
+            },
+            ["Kimono girl"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/4c6bd678919010d9f7cd7fd691eec647ce972634.jpg",
+                -- цвета как в схеме Crimson
+                ["AccentGradient"] = FromRGB(248, 113, 113),
+                ["Accent"] = FromRGB(220, 38, 38),
+                ["Background 2"] = FromRGB(16, 7, 7),
+                ["Background"] = FromRGB(23, 11, 11),
+                ["Section Background 2"] = FromRGB(35, 17, 17),
+                ["Section Background"] = FromRGB(30, 14, 14),
+                ["Section Top"] = FromRGB(41, 20, 20),
+                ["Element"] = FromRGB(49, 24, 24),
+                ["Outline"] = FromRGB(66, 33, 33),
+                ["Text"] = FromRGB(247, 233, 233),
+            },
+            ["Pink Forest"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/592660/08b604ae36bf422340ece2500abe06f74db32d21.jpg",
+                -- цвета как в схеме Sakura
+                ["AccentGradient"] = FromRGB(252, 190, 222),
+                ["Accent"] = FromRGB(236, 110, 173),
+                ["Background 2"] = FromRGB(18, 12, 16),
+                ["Background"] = FromRGB(25, 17, 22),
+                ["Section Background 2"] = FromRGB(38, 26, 33),
+                ["Section Background"] = FromRGB(32, 22, 28),
+                ["Section Top"] = FromRGB(44, 30, 39),
+                ["Element"] = FromRGB(53, 36, 46),
+                ["Outline"] = FromRGB(70, 48, 61),
+                ["Text"] = FromRGB(250, 238, 245),
+            },
+            ["Cherry blossom"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1451160/b62b4c80386fcfe43305119da5a175cd60c762ef.jpg",
+                -- цвета как в схеме Sakura
+                ["AccentGradient"] = FromRGB(252, 190, 222),
+                ["Accent"] = FromRGB(236, 110, 173),
+                ["Background 2"] = FromRGB(18, 12, 16),
+                ["Background"] = FromRGB(25, 17, 22),
+                ["Section Background 2"] = FromRGB(38, 26, 33),
+                ["Section Background"] = FromRGB(32, 22, 28),
+                ["Section Top"] = FromRGB(44, 30, 39),
+                ["Element"] = FromRGB(53, 36, 46),
+                ["Outline"] = FromRGB(70, 48, 61),
+                ["Text"] = FromRGB(250, 238, 245),
+            },
+            ["Sky 2"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a19ecc90dd9ba74cc4f2555309494bad7f181b36.jpg",
+                -- цвета как в схеме Arctic
+                ["AccentGradient"] = FromRGB(224, 242, 254),
+                ["Accent"] = FromRGB(125, 211, 252),
+                ["Background 2"] = FromRGB(10, 14, 18),
+                ["Background"] = FromRGB(15, 20, 26),
+                ["Section Background 2"] = FromRGB(24, 31, 40),
+                ["Section Background"] = FromRGB(20, 26, 34),
+                ["Section Top"] = FromRGB(28, 36, 47),
+                ["Element"] = FromRGB(34, 43, 56),
+                ["Outline"] = FromRGB(46, 58, 74),
+                ["Text"] = FromRGB(238, 246, 252),
+            },
+            ["Meteor Shower"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/386480/119a5e4828facc5f55a992cb27d4a4b25dd57241.jpg",
+                -- цвета как в схеме Midnight
+                ["AccentGradient"] = FromRGB(129, 140, 248),
+                ["Accent"] = FromRGB(99, 102, 241),
+                ["Background 2"] = FromRGB(7, 8, 14),
+                ["Background"] = FromRGB(12, 13, 22),
+                ["Section Background 2"] = FromRGB(20, 22, 34),
+                ["Section Background"] = FromRGB(16, 17, 28),
+                ["Section Top"] = FromRGB(23, 25, 38),
+                ["Element"] = FromRGB(28, 30, 45),
+                ["Outline"] = FromRGB(38, 41, 58),
+                ["Text"] = FromRGB(233, 236, 245),
+            },
+            ["hellolady09"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/783120/af467105962854ada8e20e5d76e5fdf3080c3a15.jpg",
+                -- цвета как в схеме Lavender
+                ["AccentGradient"] = FromRGB(216, 206, 255),
+                ["Accent"] = FromRGB(167, 139, 250),
+                ["Background 2"] = FromRGB(12, 10, 18),
+                ["Background"] = FromRGB(18, 15, 26),
+                ["Section Background 2"] = FromRGB(28, 24, 40),
+                ["Section Background"] = FromRGB(23, 20, 34),
+                ["Section Top"] = FromRGB(33, 28, 47),
+                ["Element"] = FromRGB(39, 34, 56),
+                ["Outline"] = FromRGB(53, 46, 74),
+                ["Text"] = FromRGB(240, 237, 250),
+            },
+            ["waiter"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/836c12da5ed7086e3aa23be74b8f7dfd021ee3cd.jpg",
+                -- цвета как в схеме Mono
+                ["AccentGradient"] = FromRGB(212, 212, 216),
+                ["Accent"] = FromRGB(161, 161, 170),
+                ["Background 2"] = FromRGB(9, 9, 11),
+                ["Background"] = FromRGB(15, 15, 17),
+                ["Section Background 2"] = FromRGB(24, 24, 27),
+                ["Section Background"] = FromRGB(19, 19, 22),
+                ["Section Top"] = FromRGB(28, 28, 31),
+                ["Element"] = FromRGB(33, 33, 37),
+                ["Outline"] = FromRGB(44, 44, 48),
+                ["Text"] = FromRGB(244, 244, 245),
+            },
+            ["Violet space!"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/814ae91d5b72ed0ab13abfd7bedc1d1eb759101a.jpg",
+                -- цвета как в схеме Amethyst
+                ["AccentGradient"] = FromRGB(216, 160, 255),
+                ["Accent"] = FromRGB(168, 85, 247),
+                ["Background 2"] = FromRGB(13, 8, 18),
+                ["Background"] = FromRGB(19, 12, 26),
+                ["Section Background 2"] = FromRGB(30, 20, 40),
+                ["Section Background"] = FromRGB(25, 16, 34),
+                ["Section Top"] = FromRGB(35, 23, 47),
+                ["Element"] = FromRGB(42, 28, 56),
+                ["Outline"] = FromRGB(56, 38, 74),
+                ["Text"] = FromRGB(240, 235, 248),
+            },
+            ["Cloudy Sky"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/963690/16e8267f1d5da51ed0eb24f46184f44fc4338541.jpg",
+                -- цвета как в схеме Steel
+                ["AccentGradient"] = FromRGB(148, 163, 184),
+                ["Accent"] = FromRGB(100, 116, 139),
+                ["Background 2"] = FromRGB(10, 12, 15),
+                ["Background"] = FromRGB(15, 18, 22),
+                ["Section Background 2"] = FromRGB(24, 28, 35),
+                ["Section Background"] = FromRGB(20, 24, 29),
+                ["Section Top"] = FromRGB(28, 33, 41),
+                ["Element"] = FromRGB(34, 40, 49),
+                ["Outline"] = FromRGB(46, 54, 66),
+                ["Text"] = FromRGB(241, 245, 249),
+            },
+            ["Maid"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/c71963b9fba8b79bc480e363d16f9faac5f44445.jpg",
+                -- цвета как в схеме Grape
+                ["AccentGradient"] = FromRGB(196, 181, 253),
+                ["Accent"] = FromRGB(139, 92, 246),
+                ["Background 2"] = FromRGB(11, 7, 20),
+                ["Background"] = FromRGB(16, 11, 29),
+                ["Section Background 2"] = FromRGB(25, 18, 45),
+                ["Section Background"] = FromRGB(21, 15, 38),
+                ["Section Top"] = FromRGB(29, 21, 52),
+                ["Element"] = FromRGB(35, 25, 63),
+                ["Outline"] = FromRGB(48, 34, 84),
+                ["Text"] = FromRGB(238, 234, 250),
+            },
+            ["暗泽之上，荼蘼盛开"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/645690/06e52a6057125c91e4d88fd00e1f486bdee9a654.jpg",
+                -- цвета как в схеме Void
+                ["AccentGradient"] = FromRGB(160, 160, 160),
+                ["Accent"] = FromRGB(255, 255, 255),
+                ["Background 2"] = FromRGB(0, 0, 0),
+                ["Background"] = FromRGB(6, 6, 6),
+                ["Section Background 2"] = FromRGB(14, 14, 14),
+                ["Section Background"] = FromRGB(10, 10, 10),
+                ["Section Top"] = FromRGB(18, 18, 18),
+                ["Element"] = FromRGB(24, 24, 24),
+                ["Outline"] = FromRGB(40, 40, 40),
+                ["Text"] = FromRGB(250, 250, 250),
+            },
+            ["Kama"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/574310/3ef665fb33673b4dd67dbe6395f7841534cc6500.jpg",
+                -- цвета как в схеме Grape
+                ["AccentGradient"] = FromRGB(196, 181, 253),
+                ["Accent"] = FromRGB(139, 92, 246),
+                ["Background 2"] = FromRGB(11, 7, 20),
+                ["Background"] = FromRGB(16, 11, 29),
+                ["Section Background 2"] = FromRGB(25, 18, 45),
+                ["Section Background"] = FromRGB(21, 15, 38),
+                ["Section Top"] = FromRGB(29, 21, 52),
+                ["Element"] = FromRGB(35, 25, 63),
+                ["Outline"] = FromRGB(48, 34, 84),
+                ["Text"] = FromRGB(238, 234, 250),
+            },
+            ["Twilight Forest"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/38501ffcc231fb7a519c6d7a531cada4edcc42ed.jpg",
+                -- цвета как в схеме Nebula
+                ["AccentGradient"] = FromRGB(244, 114, 182),
+                ["Accent"] = FromRGB(129, 80, 240),
+                ["Background 2"] = FromRGB(9, 8, 20),
+                ["Background"] = FromRGB(14, 12, 29),
+                ["Section Background 2"] = FromRGB(22, 19, 45),
+                ["Section Background"] = FromRGB(18, 16, 38),
+                ["Section Top"] = FromRGB(26, 22, 52),
+                ["Element"] = FromRGB(31, 27, 63),
+                ["Outline"] = FromRGB(43, 37, 84),
+                ["Text"] = FromRGB(236, 234, 252),
+            },
+            ["Omensight's Voden"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/455820/035b78eff6f984ec077bf01c8a7bbc12629eed72.jpg",
+                -- цвета как в схеме Ember
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(249, 115, 22),
+                ["Background 2"] = FromRGB(14, 10, 8),
+                ["Background"] = FromRGB(20, 15, 12),
+                ["Section Background 2"] = FromRGB(30, 23, 18),
+                ["Section Background"] = FromRGB(25, 19, 15),
+                ["Section Top"] = FromRGB(36, 27, 21),
+                ["Element"] = FromRGB(43, 32, 25),
+                ["Outline"] = FromRGB(56, 42, 33),
+                ["Text"] = FromRGB(245, 240, 235),
+            },
+            ["xuemei background"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1138080/5c5fe7fb30ef98ebb3fe5a333f985056f668f5fd.jpg",
+                -- цвета как в схеме Arctic
+                ["AccentGradient"] = FromRGB(224, 242, 254),
+                ["Accent"] = FromRGB(125, 211, 252),
+                ["Background 2"] = FromRGB(10, 14, 18),
+                ["Background"] = FromRGB(15, 20, 26),
+                ["Section Background 2"] = FromRGB(24, 31, 40),
+                ["Section Background"] = FromRGB(20, 26, 34),
+                ["Section Top"] = FromRGB(28, 36, 47),
+                ["Element"] = FromRGB(34, 43, 56),
+                ["Outline"] = FromRGB(46, 58, 74),
+                ["Text"] = FromRGB(238, 246, 252),
+            },
+            ["Red Moon Rising"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/485630/100bfd0fb764b30751b39e2b7b1e0bc1aa5f8792.jpg",
+                -- цвета как в схеме Blood
+                ["AccentGradient"] = FromRGB(239, 68, 84),
+                ["Accent"] = FromRGB(185, 28, 40),
+                ["Background 2"] = FromRGB(12, 3, 4),
+                ["Background"] = FromRGB(18, 6, 7),
+                ["Section Background 2"] = FromRGB(28, 10, 12),
+                ["Section Background"] = FromRGB(24, 8, 10),
+                ["Section Top"] = FromRGB(33, 12, 14),
+                ["Element"] = FromRGB(40, 15, 18),
+                ["Outline"] = FromRGB(56, 21, 25),
+                ["Text"] = FromRGB(245, 225, 227),
+            },
+            ["The Dimension"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/454230/a4eb017fae148680b9e48a39ac857e34ddf0cc68.jpg",
+                -- цвета как в схеме Cyber
+                ["AccentGradient"] = FromRGB(34, 211, 238),
+                ["Accent"] = FromRGB(232, 62, 168),
+                ["Background 2"] = FromRGB(10, 7, 16),
+                ["Background"] = FromRGB(15, 11, 24),
+                ["Section Background 2"] = FromRGB(24, 17, 37),
+                ["Section Background"] = FromRGB(20, 14, 31),
+                ["Section Top"] = FromRGB(28, 20, 43),
+                ["Element"] = FromRGB(34, 24, 52),
+                ["Outline"] = FromRGB(46, 32, 69),
+                ["Text"] = FromRGB(240, 236, 250),
+            },
+            ["Space clouds"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/469890/efe44b17b3c844055387e904a558a1801b4288b9.jpg",
+                -- цвета как в схеме Nebula
+                ["AccentGradient"] = FromRGB(244, 114, 182),
+                ["Accent"] = FromRGB(129, 80, 240),
+                ["Background 2"] = FromRGB(9, 8, 20),
+                ["Background"] = FromRGB(14, 12, 29),
+                ["Section Background 2"] = FromRGB(22, 19, 45),
+                ["Section Background"] = FromRGB(18, 16, 38),
+                ["Section Top"] = FromRGB(26, 22, 52),
+                ["Element"] = FromRGB(31, 27, 63),
+                ["Outline"] = FromRGB(43, 37, 84),
+                ["Text"] = FromRGB(236, 234, 252),
+            },
+            ["Idol"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328530/71ed3e4f9b0bbf7a01fd1a9c864a2081a3ef0e5c.jpg",
+                -- цвета как в схеме Sunset
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(251, 113, 133),
+                ["Background 2"] = FromRGB(16, 9, 7),
+                ["Background"] = FromRGB(23, 14, 11),
+                ["Section Background 2"] = FromRGB(35, 22, 17),
+                ["Section Background"] = FromRGB(30, 18, 14),
+                ["Section Top"] = FromRGB(41, 25, 20),
+                ["Element"] = FromRGB(49, 30, 24),
+                ["Outline"] = FromRGB(66, 41, 32),
+                ["Text"] = FromRGB(250, 238, 232),
+            },
+            ["Shunsetsuhen"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1031480/2f34e01a7188eb567595e0f2938d84650db50904.jpg",
+                -- цвета как в схеме Lavender
+                ["AccentGradient"] = FromRGB(216, 206, 255),
+                ["Accent"] = FromRGB(167, 139, 250),
+                ["Background 2"] = FromRGB(12, 10, 18),
+                ["Background"] = FromRGB(18, 15, 26),
+                ["Section Background 2"] = FromRGB(28, 24, 40),
+                ["Section Background"] = FromRGB(23, 20, 34),
+                ["Section Top"] = FromRGB(33, 28, 47),
+                ["Element"] = FromRGB(39, 34, 56),
+                ["Outline"] = FromRGB(53, 46, 74),
+                ["Text"] = FromRGB(240, 237, 250),
+            },
+            ["Draetheus V"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/277430/8180d4ba76bb9eefccd9ccad5b4c4dd1228ba302.jpg",
+                -- цвета как в схеме Toxic
+                ["AccentGradient"] = FromRGB(217, 249, 157),
+                ["Accent"] = FromRGB(163, 230, 53),
+                ["Background 2"] = FromRGB(9, 13, 5),
+                ["Background"] = FromRGB(14, 19, 8),
+                ["Section Background 2"] = FromRGB(22, 30, 13),
+                ["Section Background"] = FromRGB(18, 25, 11),
+                ["Section Top"] = FromRGB(26, 35, 16),
+                ["Element"] = FromRGB(31, 42, 19),
+                ["Outline"] = FromRGB(42, 56, 26),
+                ["Text"] = FromRGB(238, 247, 228),
+            },
+            ["Rest my Hero"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1054050/e77a2dfc806e924ca9ac8adf5d45c497d6d19c92.jpg",
+                -- цвета как в схеме Gold
+                ["AccentGradient"] = FromRGB(253, 224, 71),
+                ["Accent"] = FromRGB(234, 179, 8),
+                ["Background 2"] = FromRGB(15, 12, 5),
+                ["Background"] = FromRGB(21, 17, 8),
+                ["Section Background 2"] = FromRGB(32, 26, 13),
+                ["Section Background"] = FromRGB(27, 22, 11),
+                ["Section Top"] = FromRGB(38, 31, 16),
+                ["Element"] = FromRGB(45, 37, 19),
+                ["Outline"] = FromRGB(61, 50, 26),
+                ["Text"] = FromRGB(250, 244, 228),
+            },
+            ["Shy"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/b3bc5a3202bb4519e3fc7091c1cd6b46b52dec08.jpg",
+                -- цвета как в схеме Peach
+                ["AccentGradient"] = FromRGB(254, 202, 182),
+                ["Accent"] = FromRGB(251, 146, 120),
+                ["Background 2"] = FromRGB(17, 11, 9),
+                ["Background"] = FromRGB(24, 16, 13),
+                ["Section Background 2"] = FromRGB(37, 25, 20),
+                ["Section Background"] = FromRGB(31, 21, 17),
+                ["Section Top"] = FromRGB(43, 29, 24),
+                ["Element"] = FromRGB(51, 35, 29),
+                ["Outline"] = FromRGB(69, 47, 39),
+                ["Text"] = FromRGB(252, 240, 234),
+            },
+            ["Artistic Maiden"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/685680/1d56ee485ec1d347a6122353a76baec76d05bf4e.jpg",
+                -- цвета как в схеме Mint
+                ["AccentGradient"] = FromRGB(167, 243, 208),
+                ["Accent"] = FromRGB(52, 211, 153),
+                ["Background 2"] = FromRGB(7, 14, 12),
+                ["Background"] = FromRGB(11, 20, 17),
+                ["Section Background 2"] = FromRGB(18, 31, 27),
+                ["Section Background"] = FromRGB(15, 26, 22),
+                ["Section Top"] = FromRGB(21, 36, 31),
+                ["Element"] = FromRGB(26, 44, 38),
+                ["Outline"] = FromRGB(35, 58, 50),
+                ["Text"] = FromRGB(232, 250, 243),
+            },
+            ["Stellar"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/374050/176e2db29a385b70d31dddca063556ef1111ec02.jpg",
+                -- цвета как в схеме Midnight
+                ["AccentGradient"] = FromRGB(129, 140, 248),
+                ["Accent"] = FromRGB(99, 102, 241),
+                ["Background 2"] = FromRGB(7, 8, 14),
+                ["Background"] = FromRGB(12, 13, 22),
+                ["Section Background 2"] = FromRGB(20, 22, 34),
+                ["Section Background"] = FromRGB(16, 17, 28),
+                ["Section Top"] = FromRGB(23, 25, 38),
+                ["Element"] = FromRGB(28, 30, 45),
+                ["Outline"] = FromRGB(38, 41, 58),
+                ["Text"] = FromRGB(233, 236, 245),
+            },
+            ["Green space!"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/7a59920d91b49e211ecdcb7f0f7f655af3925298.jpg",
+                -- цвета как в схеме Emerald
+                ["AccentGradient"] = FromRGB(110, 231, 183),
+                ["Accent"] = FromRGB(16, 185, 129),
+                ["Background 2"] = FromRGB(6, 14, 11),
+                ["Background"] = FromRGB(10, 20, 16),
+                ["Section Background 2"] = FromRGB(16, 31, 25),
+                ["Section Background"] = FromRGB(13, 26, 21),
+                ["Section Top"] = FromRGB(19, 36, 29),
+                ["Element"] = FromRGB(23, 44, 35),
+                ["Outline"] = FromRGB(31, 58, 47),
+                ["Text"] = FromRGB(230, 247, 240),
+            },
+            ["Paragon"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328670/c63422cc646706b8cc99bca0a626caaf0a190633.jpg",
+                -- цвета как в схеме Gold
+                ["AccentGradient"] = FromRGB(253, 224, 71),
+                ["Accent"] = FromRGB(234, 179, 8),
+                ["Background 2"] = FromRGB(15, 12, 5),
+                ["Background"] = FromRGB(21, 17, 8),
+                ["Section Background 2"] = FromRGB(32, 26, 13),
+                ["Section Background"] = FromRGB(27, 22, 11),
+                ["Section Top"] = FromRGB(38, 31, 16),
+                ["Element"] = FromRGB(45, 37, 19),
+                ["Outline"] = FromRGB(61, 50, 26),
+                ["Text"] = FromRGB(250, 244, 228),
+            },
+            ["Gazing Sun"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/582270/3ef3f78606fc5ce8d668f6a1ac0e5e13e1d24727.jpg",
+                -- цвета как в схеме Sunset
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(251, 113, 133),
+                ["Background 2"] = FromRGB(16, 9, 7),
+                ["Background"] = FromRGB(23, 14, 11),
+                ["Section Background 2"] = FromRGB(35, 22, 17),
+                ["Section Background"] = FromRGB(30, 18, 14),
+                ["Section Top"] = FromRGB(41, 25, 20),
+                ["Element"] = FromRGB(49, 30, 24),
+                ["Outline"] = FromRGB(66, 41, 32),
+                ["Text"] = FromRGB(250, 238, 232),
+            },
+            ["Eden"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/315810/183c2345205822bbbd38e7cc464f9927339cf889.jpg",
+                -- цвета как в схеме Mint
+                ["AccentGradient"] = FromRGB(167, 243, 208),
+                ["Accent"] = FromRGB(52, 211, 153),
+                ["Background 2"] = FromRGB(7, 14, 12),
+                ["Background"] = FromRGB(11, 20, 17),
+                ["Section Background 2"] = FromRGB(18, 31, 27),
+                ["Section Background"] = FromRGB(15, 26, 22),
+                ["Section Top"] = FromRGB(21, 36, 31),
+                ["Element"] = FromRGB(26, 44, 38),
+                ["Outline"] = FromRGB(35, 58, 50),
+                ["Text"] = FromRGB(232, 250, 243),
+            },
+            ["Vanilla, Chocolat"]   = {
+                Url = "https://c4.wallpaperflare.com/wallpaper/851/80/843/vanilla-neko-para-neko-para-anime-anime-girls-wallpaper-preview.jpg",
+                -- цвета как в схеме Coffee
+                ["AccentGradient"] = FromRGB(231, 196, 155),
+                ["Accent"] = FromRGB(193, 138, 89),
+                ["Background 2"] = FromRGB(14, 11, 8),
+                ["Background"] = FromRGB(20, 16, 12),
+                ["Section Background 2"] = FromRGB(31, 25, 19),
+                ["Section Background"] = FromRGB(26, 21, 16),
+                ["Section Top"] = FromRGB(36, 29, 22),
+                ["Element"] = FromRGB(44, 35, 27),
+                ["Outline"] = FromRGB(58, 47, 36),
+                ["Text"] = FromRGB(245, 238, 229),
+            },
+            ["The Coffin of andy and Leyley"]      = {
+                Url = "https://wallpaperaccess.com/full/25774870.jpg",
+                -- цвета как в схеме Blood
+                ["AccentGradient"] = FromRGB(239, 68, 84),
+                ["Accent"] = FromRGB(185, 28, 40),
+                ["Background 2"] = FromRGB(12, 3, 4),
+                ["Background"] = FromRGB(18, 6, 7),
+                ["Section Background 2"] = FromRGB(28, 10, 12),
+                ["Section Background"] = FromRGB(24, 8, 10),
+                ["Section Top"] = FromRGB(33, 12, 14),
+                ["Element"] = FromRGB(40, 15, 18),
+                ["Outline"] = FromRGB(56, 21, 25),
+                ["Text"] = FromRGB(245, 225, 227),
+            },
+            ["Space 1"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a6317be5d9441ed221855af911e0e6cadea274c3.jpg",
+                -- цвета как в схеме Void
+                ["AccentGradient"] = FromRGB(160, 160, 160),
+                ["Accent"] = FromRGB(255, 255, 255),
+                ["Background 2"] = FromRGB(0, 0, 0),
+                ["Background"] = FromRGB(6, 6, 6),
+                ["Section Background 2"] = FromRGB(14, 14, 14),
+                ["Section Background"] = FromRGB(10, 10, 10),
+                ["Section Top"] = FromRGB(18, 18, 18),
+                ["Element"] = FromRGB(24, 24, 24),
+                ["Outline"] = FromRGB(40, 40, 40),
+                ["Text"] = FromRGB(250, 250, 250),
+            },
+            ["Forest Sunrise"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/3667ec44115994012f6bc9b9811cf104f639c7a0.jpg",
+                -- цвета как в схеме Ember
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(249, 115, 22),
+                ["Background 2"] = FromRGB(14, 10, 8),
+                ["Background"] = FromRGB(20, 15, 12),
+                ["Section Background 2"] = FromRGB(30, 23, 18),
+                ["Section Background"] = FromRGB(25, 19, 15),
+                ["Section Top"] = FromRGB(36, 27, 21),
+                ["Element"] = FromRGB(43, 32, 25),
+                ["Outline"] = FromRGB(56, 42, 33),
+                ["Text"] = FromRGB(245, 240, 235),
+            },
+            ["Patricia"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1010600/3d8713ffcda749bd51aad31695cadb195e13fdc8.jpg",
+                -- цвета как в схеме Amethyst
+                ["AccentGradient"] = FromRGB(216, 160, 255),
+                ["Accent"] = FromRGB(168, 85, 247),
+                ["Background 2"] = FromRGB(13, 8, 18),
+                ["Background"] = FromRGB(19, 12, 26),
+                ["Section Background 2"] = FromRGB(30, 20, 40),
+                ["Section Background"] = FromRGB(25, 16, 34),
+                ["Section Top"] = FromRGB(35, 23, 47),
+                ["Element"] = FromRGB(42, 28, 56),
+                ["Outline"] = FromRGB(56, 38, 74),
+                ["Text"] = FromRGB(240, 235, 248),
+            },
+            ["Forest"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/960990/02fff5d870d64d22355ce8c82dc93ec3d9dd476c.jpg",
+                -- цвета как в схеме Emerald
+                ["AccentGradient"] = FromRGB(110, 231, 183),
+                ["Accent"] = FromRGB(16, 185, 129),
+                ["Background 2"] = FromRGB(6, 14, 11),
+                ["Background"] = FromRGB(10, 20, 16),
+                ["Section Background 2"] = FromRGB(16, 31, 25),
+                ["Section Background"] = FromRGB(13, 26, 21),
+                ["Section Top"] = FromRGB(19, 36, 29),
+                ["Element"] = FromRGB(23, 44, 35),
+                ["Outline"] = FromRGB(31, 58, 47),
+                ["Text"] = FromRGB(230, 247, 240),
+            },
+            ["Distant Galaxy"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/372480/17468a65ef0c259e2f74bd713008d7b9725843f2.jpg",
+                -- цвета как в схеме Nebula
+                ["AccentGradient"] = FromRGB(244, 114, 182),
+                ["Accent"] = FromRGB(129, 80, 240),
+                ["Background 2"] = FromRGB(9, 8, 20),
+                ["Background"] = FromRGB(14, 12, 29),
+                ["Section Background 2"] = FromRGB(22, 19, 45),
+                ["Section Background"] = FromRGB(18, 16, 38),
+                ["Section Top"] = FromRGB(26, 22, 52),
+                ["Element"] = FromRGB(31, 27, 63),
+                ["Outline"] = FromRGB(43, 37, 84),
+                ["Text"] = FromRGB(236, 234, 252),
+            },
+            ["NGC 1275"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/377570/9bc4053156b36ed26b9399e0c916dc2e58d70a76.jpeg",
+                -- цвета как в схеме Crimson
+                ["AccentGradient"] = FromRGB(248, 113, 113),
+                ["Accent"] = FromRGB(220, 38, 38),
+                ["Background 2"] = FromRGB(16, 7, 7),
+                ["Background"] = FromRGB(23, 11, 11),
+                ["Section Background 2"] = FromRGB(35, 17, 17),
+                ["Section Background"] = FromRGB(30, 14, 14),
+                ["Section Top"] = FromRGB(41, 20, 20),
+                ["Element"] = FromRGB(49, 24, 24),
+                ["Outline"] = FromRGB(66, 33, 33),
+                ["Text"] = FromRGB(247, 233, 233),
+            },
+            ["Singing is the best"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/943980/c72bade163febce3264916971f153e9b13741742.jpg",
+                -- цвета как в схеме Aqua
+                ["AccentGradient"] = FromRGB(103, 232, 249),
+                ["Accent"] = FromRGB(6, 182, 212),
+                ["Background 2"] = FromRGB(5, 13, 16),
+                ["Background"] = FromRGB(9, 19, 23),
+                ["Section Background 2"] = FromRGB(15, 30, 36),
+                ["Section Background"] = FromRGB(12, 25, 30),
+                ["Section Top"] = FromRGB(17, 35, 42),
+                ["Element"] = FromRGB(21, 43, 51),
+                ["Outline"] = FromRGB(29, 57, 68),
+                ["Text"] = FromRGB(228, 246, 250),
+            },
+            ["homeparty"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/820770/a674a281510f6be4ab9765537a05f74c8cf55250.jpg",
+                -- цвета как в схеме Peach
+                ["AccentGradient"] = FromRGB(254, 202, 182),
+                ["Accent"] = FromRGB(251, 146, 120),
+                ["Background 2"] = FromRGB(17, 11, 9),
+                ["Background"] = FromRGB(24, 16, 13),
+                ["Section Background 2"] = FromRGB(37, 25, 20),
+                ["Section Background"] = FromRGB(31, 21, 17),
+                ["Section Top"] = FromRGB(43, 29, 24),
+                ["Element"] = FromRGB(51, 35, 29),
+                ["Outline"] = FromRGB(69, 47, 39),
+                ["Text"] = FromRGB(252, 240, 234),
+            },
+            ["Twin Moons"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/313630/56c44cbe838d1c7ffc6033cbf05aadc1afb82705.jpg",
+                -- цвета как в схеме Midnight
+                ["AccentGradient"] = FromRGB(129, 140, 248),
+                ["Accent"] = FromRGB(99, 102, 241),
+                ["Background 2"] = FromRGB(7, 8, 14),
+                ["Background"] = FromRGB(12, 13, 22),
+                ["Section Background 2"] = FromRGB(20, 22, 34),
+                ["Section Background"] = FromRGB(16, 17, 28),
+                ["Section Top"] = FromRGB(23, 25, 38),
+                ["Element"] = FromRGB(28, 30, 45),
+                ["Outline"] = FromRGB(38, 41, 58),
+                ["Text"] = FromRGB(233, 236, 245),
+            },
+            ["Nyan Space"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/415420/65ac4e5dda94a9c69b262bd17444d6108a4eadce.jpg",
+                -- цвета как в схеме Cyber
+                ["AccentGradient"] = FromRGB(34, 211, 238),
+                ["Accent"] = FromRGB(232, 62, 168),
+                ["Background 2"] = FromRGB(10, 7, 16),
+                ["Background"] = FromRGB(15, 11, 24),
+                ["Section Background 2"] = FromRGB(24, 17, 37),
+                ["Section Background"] = FromRGB(20, 14, 31),
+                ["Section Top"] = FromRGB(28, 20, 43),
+                ["Element"] = FromRGB(34, 24, 52),
+                ["Outline"] = FromRGB(46, 32, 69),
+                ["Text"] = FromRGB(240, 236, 250),
+            },
+            ["Spirit Dance"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/785840/24fe2ce3389df1dd18919a9628a7f52ff08abc46.jpg",
+                -- цвета как в схеме Aqua
+                ["AccentGradient"] = FromRGB(103, 232, 249),
+                ["Accent"] = FromRGB(6, 182, 212),
+                ["Background 2"] = FromRGB(5, 13, 16),
+                ["Background"] = FromRGB(9, 19, 23),
+                ["Section Background 2"] = FromRGB(15, 30, 36),
+                ["Section Background"] = FromRGB(12, 25, 30),
+                ["Section Top"] = FromRGB(17, 35, 42),
+                ["Element"] = FromRGB(21, 43, 51),
+                ["Outline"] = FromRGB(29, 57, 68),
+                ["Text"] = FromRGB(228, 246, 250),
+            },
+            ["Sakura Magical Beach"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/581520/667f4d1663a55b5f18073e6e8065603e416e8dc4.jpg",
+                -- цвета как в схеме Sakura
+                ["AccentGradient"] = FromRGB(252, 190, 222),
+                ["Accent"] = FromRGB(236, 110, 173),
+                ["Background 2"] = FromRGB(18, 12, 16),
+                ["Background"] = FromRGB(25, 17, 22),
+                ["Section Background 2"] = FromRGB(38, 26, 33),
+                ["Section Background"] = FromRGB(32, 22, 28),
+                ["Section Top"] = FromRGB(44, 30, 39),
+                ["Element"] = FromRGB(53, 36, 46),
+                ["Outline"] = FromRGB(70, 48, 61),
+                ["Text"] = FromRGB(250, 238, 245),
+            },
+            ["Aisia Mayfield"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/487430/24563675b825e23ca4ca05dd2e648d83ea06d9ed.jpg",
+                -- цвета как в схеме Lavender
+                ["AccentGradient"] = FromRGB(216, 206, 255),
+                ["Accent"] = FromRGB(167, 139, 250),
+                ["Background 2"] = FromRGB(12, 10, 18),
+                ["Background"] = FromRGB(18, 15, 26),
+                ["Section Background 2"] = FromRGB(28, 24, 40),
+                ["Section Background"] = FromRGB(23, 20, 34),
+                ["Section Top"] = FromRGB(33, 28, 47),
+                ["Element"] = FromRGB(39, 34, 56),
+                ["Outline"] = FromRGB(53, 46, 74),
+                ["Text"] = FromRGB(240, 237, 250),
+            },
+            ["USSR"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/244410/630436567ca4f651f18b597c752247e2cca6ce74.jpg",
+                -- цвета как в схеме Crimson
+                ["AccentGradient"] = FromRGB(248, 113, 113),
+                ["Accent"] = FromRGB(220, 38, 38),
+                ["Background 2"] = FromRGB(16, 7, 7),
+                ["Background"] = FromRGB(23, 11, 11),
+                ["Section Background 2"] = FromRGB(35, 17, 17),
+                ["Section Background"] = FromRGB(30, 14, 14),
+                ["Section Top"] = FromRGB(41, 20, 20),
+                ["Element"] = FromRGB(49, 24, 24),
+                ["Outline"] = FromRGB(66, 33, 33),
+                ["Text"] = FromRGB(247, 233, 233),
+            },
+            ["Frozen Skies"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/389650/65bae7f0e62cd8c96d83819e1bd67c507399a495.jpg",
+                -- цвета как в схеме Arctic
+                ["AccentGradient"] = FromRGB(224, 242, 254),
+                ["Accent"] = FromRGB(125, 211, 252),
+                ["Background 2"] = FromRGB(10, 14, 18),
+                ["Background"] = FromRGB(15, 20, 26),
+                ["Section Background 2"] = FromRGB(24, 31, 40),
+                ["Section Background"] = FromRGB(20, 26, 34),
+                ["Section Top"] = FromRGB(28, 36, 47),
+                ["Element"] = FromRGB(34, 43, 56),
+                ["Outline"] = FromRGB(46, 58, 74),
+                ["Text"] = FromRGB(238, 246, 252),
+            },
         }
 
         local BackgroundOrder = {
@@ -9388,50 +10058,57 @@ end)
 	"Frozen Skies",
 }
 
-        -- ==================== ЦВЕТА ИНТЕРФЕЙСА ДЛЯ ФОНОВ ====================
-        -- Здесь для любого фона из списка выше можно указать цвета интерфейса.
-        -- Если фона тут нет, при его выборе меняется только картинка.
-        -- Два варианта записи:
-        --   1) имя готовой цветовой схемы из списка Color Scheme:
-        --        ["Komaru"] = "Rose",
-        --   2) свои цвета:
-        --        ["Colette"] = {
-        --            Accent = FromRGB(255, 120, 160),         -- первый цвет градиента
-        --            AccentGradient = FromRGB(160, 90, 255),  -- второй цвет градиента
-        --            Interface = FromRGB(120, 60, 90),        -- цвет интерфейса (необязательно)
-        --        },
-        local BackgroundThemes = {
-        }
-
-        local function ApplyBackgroundTheme(Name)
-            local Spec = BackgroundThemes[Name]
-
-            if not Spec then
+        local function ApplyPresetColors(Spec)
+            if type(Spec) ~= "table" then
                 return
             end
 
-            if type(Spec) == "string" then
-                Library:SetThemePreset(Spec)
+            -- 1) готовая схема целиком
+            if Spec.Scheme then
+                Library:SetThemePreset(Spec.Scheme)
+            end
 
-                if AccentColorpicker then
-                    AccentColorpicker:Set(Library.Theme.Accent)
+            -- 2) быстрый вариант: один цвет интерфейса, остальные фоны считаются из него
+            if Spec.Interface and InterfaceColorpicker then
+                InterfaceColorpicker:Set(Spec.Interface)
+            end
+
+            -- 3) точные цвета по ключам (перебивают пункты 1 и 2)
+            for Key, Color in Spec do
+                if Key ~= "Accent" and Key ~= "AccentGradient"
+                    and typeof(Color) == "Color3" and Library.Theme[Key] ~= nil then
+                    Library.Theme[Key] = Color
+                    Library:ChangeTheme(Key, Color)
                 end
-                if AccentGradientColorpicker then
-                    AccentGradientColorpicker:Set(Library.Theme.AccentGradient)
+            end
+
+            -- 4) градиент через пикеры, чтобы они показывали актуальные цвета
+            if AccentColorpicker then
+                AccentColorpicker:Set(Spec.Accent or Library.Theme.Accent)
+            end
+            if AccentGradientColorpicker then
+                AccentGradientColorpicker:Set(Spec.AccentGradient or Library.Theme.AccentGradient)
+            end
+        end
+
+        -- пресеты, которых нет в BackgroundOrder, добавляем в конец автоматически
+        do
+            local InOrder = { }
+            for _, Name in BackgroundOrder do
+                InOrder[Name] = true
+            end
+
+            local Missing = { }
+            for Name in ThemePresets do
+                if not InOrder[Name] then
+                    TableInsert(Missing, Name)
                 end
-                if InterfaceColorpicker then
-                    InterfaceColorpicker:Set(Library.Theme.Element)
-                end
-            elseif type(Spec) == "table" then
-                if Spec.Accent and AccentColorpicker then
-                    AccentColorpicker:Set(Spec.Accent)
-                end
-                if Spec.AccentGradient and AccentGradientColorpicker then
-                    AccentGradientColorpicker:Set(Spec.AccentGradient)
-                end
-                if Spec.Interface and InterfaceColorpicker then
-                    InterfaceColorpicker:Set(Spec.Interface)
-                end
+            end
+
+            table.sort(Missing)
+
+            for _, Name in Missing do
+                TableInsert(BackgroundOrder, Name)
             end
         end
 
@@ -9480,12 +10157,13 @@ end)
 
             PresetsSection:Dropdown({
                 Name = "Theme Preset",
-                Tooltip = "Changes the background image and, if colors are set for it, the interface colors. None returns the default background",
+                Tooltip = "Changes the background image and the interface colors. None returns the default background",
                 Flag = "BackgroundPreset",
                 Items = BackgroundOrder,
                 Default = "None",
                 Callback = function(Value)
-                    local Url = BackgroundPresets[Value]
+                    local Spec = ThemePresets[Value]
+                    local Url = Spec and Spec.Url
 
                     if not ImageUrlInput or not UseImage then
                         return
@@ -9505,7 +10183,7 @@ end)
 
                     -- при загрузке конфига цвета берутся из сохранённых флагов, не трогаем
                     if not Library.LoadingConfig then
-                        ApplyBackgroundTheme(Value)
+                        ApplyPresetColors(Spec)
                     end
                 end
             })
