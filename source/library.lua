@@ -1,4 +1,4 @@
-local Library do ----125
+local Library do ----126
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -4137,7 +4137,8 @@ end
 
                 local BarButtonSize = IsMobile and 38 or 32
                 local BarPad = 6
-                local BarWidth = BarPad * 3 + BarButtonSize * 2
+                local BarGripWidth = 128 -- место слева под логотип, название и перетаскивание
+                local BarWidth = BarGripWidth + BarPad * 3 + BarButtonSize * 2
                 local BarHeight = BarPad * 2 + BarButtonSize
 
                 Window.Minimized = false
@@ -4152,6 +4153,7 @@ end
                         return MiniBar
                     end
 
+                    -- корень прозрачный: в нём тень, тело панели и кнопки
                     MiniBar = Instances:Create("Frame", {
                         Parent = Library.Holder.Instance,
                         Name = "\0",
@@ -4159,26 +4161,84 @@ end
                         Active = true,
                         AnchorPoint = Vector2New(1, 0),
                         BorderSizePixel = 0,
-                        BackgroundTransparency = 0.15,
+                        BackgroundTransparency = 1,
                         Size = UDim2New(0, BarWidth, 0, BarHeight),
+                        ZIndex = 10
+                    })
+
+                    local MiniShadow = Instances:Create("ImageLabel", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BackgroundTransparency = 1,
+                        Image = "rbxassetid://6014261993",
+                        ImageColor3 = FromRGB(0, 0, 0),
+                        ImageTransparency = 0.42,
+                        ScaleType = Enum.ScaleType.Slice,
+                        SliceCenter = RectNew(49, 49, 450, 450),
+                        AnchorPoint = Vector2New(0.5, 0.5),
+                        Position = UDim2New(0.5, 0, 0.5, 5),
+                        Size = UDim2New(1, 44, 1, 44),
+                        ZIndex = 9,
+                        Visible = Library.Flags["WindowShadow"] ~= false,
+                        BorderSizePixel = 0
+                    })
+
+                    Library.MiniBarShadow = MiniShadow
+
+                    local Body = Instances:Create("Frame", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 0.15,
+                        Size = UDim2New(1, 0, 1, 0),
                         ZIndex = 10,
                         BackgroundColor3 = FromRGB(12, 12, 14)
-                    })  MiniBar:AddToTheme({BackgroundColor3 = "Background"})
+                    })  Body:AddToTheme({BackgroundColor3 = "Background"})
 
                     Instances:Create("UICorner", {
-                        Parent = MiniBar.Instance,
+                        Parent = Body.Instance,
                         Name = "\0",
                         CornerRadius = UDimNew(0, 12)
                     })
 
                     Instances:Create("UIStroke", {
-                        Parent = MiniBar.Instance,
+                        Parent = Body.Instance,
                         Name = "\0",
                         Thickness = 1,
                         Transparency = 0.35,
                         Color = Library.Theme.Outline,
                         ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                     }):AddToTheme({Color = "Outline"})
+
+                    Instances:Create("ImageLabel", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                        AnchorPoint = Vector2New(0, 0.5),
+                        Position = UDim2New(0, 12, 0.5, 0),
+                        Size = UDim2New(0, 24, 0, 24),
+                        Image = Library:ResolveImage(Window.Logo),
+                        ImageColor3 = FromRGB(255, 255, 255),
+                        ZIndex = 11
+                    })
+
+                    local MiniTitle = Instances:Create("TextLabel", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                        FontFace = Library.FontBold or Library.Font,
+                        Text = Window.Name,
+                        TextColor3 = FromRGB(240, 240, 240),
+                        TextSize = Library.TextSize.Normal,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        AnchorPoint = Vector2New(0, 0.5),
+                        Position = UDim2New(0, 44, 0.5, 0),
+                        Size = UDim2New(0, BarGripWidth - 52, 0, 16),
+                        ZIndex = 11
+                    })  MiniTitle:AddToTheme({TextColor3 = "Text"})
 
                     -- слева "-" (развернуть), справа крестик
                     CreateBarButton(MiniBar.Instance, UDim2New(1, -(BarPad * 2 + BarButtonSize), 0, BarPad),
@@ -4249,6 +4309,10 @@ end
 
                     MiniOrigin = Vector2New(X, Y)
                     Bar.Instance.Position = UDim2New(0, X, 0, Y)
+                    if Library.MiniBarShadow then
+                        Library.MiniBarShadow.Instance.Visible = Library.Flags["WindowShadow"] ~= false
+                    end
+
                     Bar.Instance.Visible = true
                     Window.Minimized = true
 
@@ -10370,6 +10434,10 @@ end)
                 Callback = function(Value)
                     if Library.WindowShadow then
                         Library.WindowShadow.Instance.Visible = Value
+                    end
+
+                    if Library.MiniBarShadow then
+                        Library.MiniBarShadow.Instance.Visible = Value
                     end
                 end
             })
