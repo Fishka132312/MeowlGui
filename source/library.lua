@@ -1,4 +1,4 @@
-local Library do ----128
+local Library do ----129
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -3473,6 +3473,11 @@ Size = UDim2New(0, 213, 1, -12),
                         return
                     end
 
+                    -- свёрнутое (или ещё растворяющееся) окно не таскаем
+                    if Window.Minimized then
+                        return
+                    end
+
                     Dragging = true
                     DragInput = Input
                     DragStart = Input.Position
@@ -3520,7 +3525,7 @@ Size = UDim2New(0, 213, 1, -12),
                 end
     
                 Library:Connect(UserInputService.InputChanged, function(Input)
-                    if not Dragging then return end
+                    if not Dragging or Window.Minimized then return end
                     if Input.UserInputType == Enum.UserInputType.MouseMovement
                         or (Input.UserInputType == Enum.UserInputType.Touch and Input == DragInput) then
                         Set(Input)
@@ -4395,13 +4400,23 @@ end
                         MiniShown = false
                         FadeMiniBar(false)
 
-                        -- если панель перетащили - окно разворачивается там же
-                        local Current = Vector2New(MiniBar.Instance.Position.X.Offset, MiniBar.Instance.Position.Y.Offset)
-                        local Delta = Current - MiniOrigin
+                        -- окно ставим так, чтобы его крестик оказался ровно под крестиком панели
+                        -- (считаем по реальным координатам, а не по дельте - дельта копила ошибку)
+                        local Bar = MiniBar.Instance
+                        local Close = Items["CloseButton"].Instance
+                        local Main = Items["MainFrame"].Instance
+                        local S = Library:SyncPopupScale(Bar)
+                        local Area = GetScreenArea()
 
-                        if Delta.Magnitude > 1 then
-                            local Main = Items["MainFrame"].Instance
-                            Main.Position = UDim2New(0, Main.Position.X.Offset + Delta.X, 0, Main.Position.Y.Offset + Delta.Y)
+                        local TargetRight = Bar.AbsolutePosition.X + Bar.AbsoluteSize.X - BarPad * S
+                        local TargetTop = Bar.AbsolutePosition.Y + BarPad * S
+
+                        local DX = TargetRight - (Close.AbsolutePosition.X + Close.AbsoluteSize.X)
+                        local DY = TargetTop - Close.AbsolutePosition.Y
+
+                        if math.abs(DX) > 1 or math.abs(DY) > 1 then
+                            local NewY = MathClamp(Main.Position.Y.Offset + DY, 0, math.max(0, Area.Y - 60))
+                            Main.Position = UDim2New(Main.Position.X.Scale, Main.Position.X.Offset + DX, Main.Position.Y.Scale, NewY)
                         end
                     end
 
