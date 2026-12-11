@@ -1,4 +1,4 @@
-local Library do ----118
+local Library do ----119
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -1391,7 +1391,7 @@ end
         local Ok, Err = coroutine.resume(NewThread)
 
         if not Ok then
-            warn("[Library] Ошибка в потоке: " .. tostring(Err))
+            warn("[Library] Ошибка в потоке: " .. debug.traceback(NewThread, tostring(Err)))
         end
 
         TableInsert(self.Threads, NewThread)
@@ -1399,8 +1399,9 @@ end
     end
     
     Library.SafeCall = function(self, Function, ...)
-        local Arguements = { ... }
-        local Success, Result = pcall(Function, TableUnpack(Arguements))
+        local Success, Result = xpcall(Function, function(Err)
+            return tostring(Err) .. "\n" .. debug.traceback()
+        end, ...)
 
         if not Success then
             warn("[Library] " .. tostring(Result))
