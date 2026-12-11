@@ -1,4 +1,4 @@
-local Library do ----114
+local Library do ----115
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -3554,177 +3554,173 @@ Size = UDim2New(0, 213, 1, -12),
                 Items["LeftTabs"]:AddToTheme({ScrollBarImageColor3 = "Accent", BackgroundColor3 = "Background"})
 
 Library:AutoHideScrollbar(Items["LeftTabs"], 0.6, 0.3)
-                                                                                                     -- ==================== УЛУЧШЕННАЯ CATEGORY SYSTEM ====================
+-- ==================== CATEGORY SYSTEM ====================
 Window.Categories = {}
 
 function Window:Category(Name)
+    local TAB_HEIGHT = 40
+    local TAB_PADDING = 6
+    local OpenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
     local Category = {
         Name = Name,
         Open = true,
         Elements = {},
-        Frame = nil,
-        ContentFrame = nil,
-        _debounce = false, -- флаг кулдауна
     }
 
-    local CategoryFrame = Instances:Create("Frame", {
+    local Holder = Instances:Create("Frame", {
         Parent = Items["LeftTabs"].Instance,
         Name = "\0",
         BackgroundTransparency = 1,
-        Size = UDim2New(1, 0, 0, 42),
         BorderSizePixel = 0,
+        Size = UDim2New(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
         ZIndex = 2
     })
 
-    local CategoryButton = Instances:Create("TextButton", {
-        Parent = CategoryFrame.Instance,
+    Instances:Create("UIListLayout", {
+        Parent = Holder.Instance,
         Name = "\0",
-        Text = "   " .. Name,
-        FontFace = Library.Font,
-        TextColor3 = FromRGB(255, 255, 255),
-        TextSize = Library.TextSize.Medium,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        BackgroundTransparency = 1,
-        Size = UDim2New(1, -45, 0, 42),
-        ZIndex = 3,
-    }) CategoryButton:AddToTheme({TextColor3 = "Text"})
-
-    local CollapseButton = Instances:Create("TextButton", {
-        Parent = CategoryFrame.Instance,
-        Name = "\0",
-        Text = "▲",
-        FontFace = Library.Font,
-        TextColor3 = FromRGB(200, 200, 200),
-        TextSize = Library.TextSize.Large,
-        BackgroundTransparency = 1,
-        Size = UDim2New(0, 30, 0, 42),
-        Position = UDim2New(1, -35, 0, 0),
-        ZIndex = 3,
+        Padding = UDimNew(0, TAB_PADDING),
+        SortOrder = Enum.SortOrder.LayoutOrder
     })
 
-    Category.Frame = CategoryFrame
-    Category.CollapseButton = CollapseButton
-    Category.Button = CategoryButton
+    local Header = Instances:Create("TextButton", {
+        Parent = Holder.Instance,
+        Name = "\0",
+        Text = "",
+        AutoButtonColor = false,
+        BackgroundColor3 = FromRGB(23, 25, 31),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Size = UDim2New(1, 0, 0, 28),
+        LayoutOrder = 1,
+        ZIndex = 2
+    })  Header:AddToTheme({BackgroundColor3 = "Section Background 2"})
+
+    Instances:Create("UICorner", {
+        Parent = Header.Instance,
+        Name = "\0",
+        CornerRadius = UDimNew(0, 5)
+    })
+
+    local HeaderText = Instances:Create("TextLabel", {
+        Parent = Header.Instance,
+        Name = "\0",
+        FontFace = Library.Font,
+        Text = Name,
+        TextColor3 = FromRGB(240, 240, 240),
+        TextTransparency = 0.45,
+        TextSize = Library.TextSize.Normal,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2New(0, 0.5),
+        Position = UDim2New(0, 8, 0.5, 0),
+        Size = UDim2New(1, -36, 0, 15),
+        ZIndex = 3
+    })  HeaderText:AddToTheme({TextColor3 = "Text"})
+
+    local Arrow = Instances:Create("ImageLabel", {
+        Parent = Header.Instance,
+        Name = "\0",
+        Image = "rbxassetid://123317177279443",
+        ImageColor3 = FromRGB(141, 141, 150),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2New(1, 0.5),
+        Position = UDim2New(1, -10, 0.5, 0),
+        Size = UDim2New(0, 12, 0, 6),
+        Rotation = 0,
+        ZIndex = 3
+    })
+
+    local Content = Instances:Create("Frame", {
+        Parent = Holder.Instance,
+        Name = "\0",
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Size = UDim2New(1, 0, 0, 0),
+        LayoutOrder = 2,
+        Visible = false,
+        ZIndex = 2
+    })
+
+    Instances:Create("UIListLayout", {
+        Parent = Content.Instance,
+        Name = "\0",
+        Padding = UDimNew(0, TAB_PADDING),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    })
+
+    Category.Frame = Holder
+    Category.Button = Header
+    Category.CollapseButton = Arrow
+    Category.Content = Content
 
     TableInsert(Window.Categories, Category)
 
-    local COOLDOWN = 0.5
-
-    local function AnimatePage(Category, Page, staggerDelay)
-        if not Page or not Page.TabButton then return end
-
-        local Tab = Page.TabButton
-        local tabInst = Tab.Instance
-        if not tabInst or not tabInst.Parent then return end
-
-        Page._animToken = (Page._animToken or 0) + 1
-        local myToken = Page._animToken
-
-        if staggerDelay and staggerDelay > 0 then
-            task.wait(staggerDelay)
-            if Page._animToken ~= myToken then return end
+    local function ContentHeight()
+        local Count = #Category.Elements
+        if Count == 0 then
+            return 0
         end
+        return Count * TAB_HEIGHT + (Count - 1) * TAB_PADDING
+    end
 
+    local Token = 0
+
+    function Category:Refresh()
         if Category.Open then
-            tabInst.Visible = true
+            Content.Instance.Visible = #Category.Elements > 0
+            Content.Instance.Size = UDim2New(1, 0, 0, ContentHeight())
+        end
+    end
 
-            tabInst.Size = UDim2New(1, 0, 0, 0)
-            local originalPos = tabInst.Position
-            tabInst.Position = originalPos + UDim2New(0, -8, 0, 0)
+    function Category:AddPage(Page)
+        TableInsert(Category.Elements, Page)
+        local TabInst = Page.TabButton and Page.TabButton.Instance
+        if TabInst then
+            TabInst.LayoutOrder = #Category.Elements
+            TabInst.Parent = Content.Instance
+        end
+        Category:Refresh()
+    end
 
-            local targetTransparency = Page.Active and 0.25 or 1
-            local growInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-            local fadeInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    function Category:SetOpen(Bool)
+        Category.Open = Bool
+        Token = Token + 1
+        local MyToken = Token
 
-            pcall(function()
-                Tween:Create(Tab, growInfo, {
-                    BackgroundTransparency = targetTransparency,
-                    Size = UDim2New(1, 0, 0, 42),
-                    Position = originalPos
-                })
-            end)
+        Arrow:Tween(OpenInfo, {Rotation = Bool and 0 or -90})
+        HeaderText:Tween(OpenInfo, {TextTransparency = Bool and 0.45 or 0.65})
 
-            pcall(function()
-                for _, desc in ipairs(tabInst:GetDescendants()) do
-                    if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-                        Tween:Create(desc, fadeInfo, { TextTransparency = 0 })
-                    elseif desc:IsA("ImageLabel") or desc:IsA("ImageButton") then
-                        Tween:Create(desc, fadeInfo, { ImageTransparency = 0 })
-                    end
-                end
-            end)
-
+        if Bool then
+            Content.Instance.Visible = #Category.Elements > 0
+            Content:Tween(OpenInfo, {Size = UDim2New(1, 0, 0, ContentHeight())})
         else
-            local shrinkInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-            local fadeInfo = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-
-            pcall(function()
-                for _, desc in ipairs(tabInst:GetDescendants()) do
-                    if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-                        Tween:Create(desc, fadeInfo, { TextTransparency = 1 })
-                    elseif desc:IsA("ImageLabel") or desc:IsA("ImageButton") then
-                        Tween:Create(desc, fadeInfo, { ImageTransparency = 1 })
-                    end
-                end
-            end)
-
-            pcall(function()
-                Tween:Create(Tab, shrinkInfo, {
-                    BackgroundTransparency = 1,
-                    Size = UDim2New(1, 0, 0, 0),
-                    Position = tabInst.Position - UDim2New(0, -8, 0, 0)
-                })
-            end)
-
-            task.delay(shrinkInfo.Time, function()
-                if Page._animToken == myToken and not Category.Open and tabInst and tabInst.Parent then
-                    tabInst.Visible = false
+            Content:Tween(OpenInfo, {Size = UDim2New(1, 0, 0, 0)})
+            task.delay(OpenInfo.Time, function()
+                if Token == MyToken and not Category.Open then
+                    Content.Instance.Visible = false
                 end
             end)
         end
     end
 
-    local function ToggleCategory()
-        if Category._debounce then return end
-        Category._debounce = true
-
-        Category.Open = not Category.Open
-
-        -- стрелочка меняется мгновенно, без анимации
-        CollapseButton.Instance.Text = Category.Open and "▲" or "▼"
-
-        local headerAlpha = Category.Open and 0 or 0.45
-        CategoryButton:Tween(TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            TextTransparency = headerAlpha
-        })
-
-        -- каскад: при открытии — сверху вниз, при закрытии — снизу вверх
-        local STAGGER_STEP = 0.03
-        local count = #Category.Elements
-
-        for i, Page in ipairs(Category.Elements) do
-            local delayIndex = Category.Open and (i - 1) or (count - i)
-            local staggerDelay = delayIndex * STAGGER_STEP
-
-            task.spawn(function()
-                local ok, err = pcall(AnimatePage, Category, Page, staggerDelay)
-                if not ok then
-                    warn("[Category] AnimatePage error: " .. tostring(err))
-                end
-            end)
-        end
-
-        local totalTime = COOLDOWN + (count * STAGGER_STEP)
-        task.delay(totalTime, function()
-            Category._debounce = false
-        end)
-    end
-
-    Library:TapConnect(CollapseButton, function()
-        ToggleCategory()
+    Header:OnHover(function()
+        Header:Tween(nil, {BackgroundTransparency = 0.3})
+        Arrow:Tween(nil, {ImageColor3 = FromRGB(255, 255, 255)})
     end)
-    Library:TapConnect(CategoryButton, function()
-        ToggleCategory()
+
+    Header:OnHoverLeave(function()
+        Header:Tween(nil, {BackgroundTransparency = 1})
+        Arrow:Tween(nil, {ImageColor3 = FromRGB(141, 141, 150)})
+    end)
+
+    Library:TapConnect(Header, function()
+        Category:SetOpen(not Category.Open)
     end)
 
     return Category
@@ -4743,13 +4739,13 @@ end)
                     BorderColor3 = FromRGB(0, 0, 0),
                     Text = "",
                     AutoButtonColor = false,
-                    BackgroundTransparency = 1,
+                    BackgroundTransparency = 0,
                     BorderSizePixel = 0,
-                    Size = UDim2New(0, 200, 0, 40),
+                    Size = UDim2New(1, 0, 0, 40),
                     ZIndex = 2,
                     TextSize = Library.TextSize.Normal,
-                    BackgroundColor3 = FromRGB(124, 163, 255)
-                })  Items["Inactive"]:AddToTheme({BackgroundColor3 = "Accent"})
+                    BackgroundColor3 = FromRGB(23, 25, 31)
+                })  Items["Inactive"]:AddToTheme({BackgroundColor3 = "Section Background 2"})
 
 Page.TabButton = Items["Inactive"]
 
@@ -4759,8 +4755,41 @@ Page.TabButton = Items["Inactive"]
                     CornerRadius = UDimNew(0, 5)
                 })
                 
-                Items.Gradient = Instances:Create("UIGradient", {
+                Items["Highlight"] = Instances:Create("Frame", {
                     Parent = Items["Inactive"].Instance,
+                    Name = "\0",
+                    BackgroundColor3 = FromRGB(124, 163, 255),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Size = UDim2New(1, 0, 1, 0),
+                    ZIndex = 2
+                })  Items["Highlight"]:AddToTheme({BackgroundColor3 = "Accent"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Highlight"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 5)
+                })
+
+                Items["Indicator"] = Instances:Create("Frame", {
+                    Parent = Items["Inactive"].Instance,
+                    Name = "\0",
+                    BackgroundColor3 = FromRGB(124, 163, 255),
+                    BorderSizePixel = 0,
+                    AnchorPoint = Vector2New(0, 0.5),
+                    Position = UDim2New(0, 0, 0.5, 0),
+                    Size = UDim2New(0, 3, 0, 0),
+                    ZIndex = 3
+                })  Items["Indicator"]:AddToTheme({BackgroundColor3 = "Accent"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Indicator"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(1, 0)
+                })
+
+                Items.Gradient = Instances:Create("UIGradient", {
+                    Parent = Items["Highlight"].Instance,
                     Name = "\0",
                     Transparency = NumSequence{NumSequenceKeypoint(0, 0.41874998807907104), NumSequenceKeypoint(0.445, 0.78125), NumSequenceKeypoint(0.751, 0.9375), NumSequenceKeypoint(1, 1)}
                 })
@@ -4775,7 +4804,7 @@ Page.TabButton = Items["Inactive"]
                     Image = Library:ResolveImage(Page.Icon),
                     BackgroundTransparency = 1,
                     Position = UDim2New(0, 16, 0.5, 0),
-                    ZIndex = 2,
+                    ZIndex = 3,
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  --Items["Icon"]:AddToTheme({ImageColor3 = "Accent"})
@@ -4801,7 +4830,8 @@ Page.TabButton = Items["Inactive"]
                     BackgroundTransparency = 1,
                     Position = UDim2New(0, 45, 0.5, 0),
                     BorderSizePixel = 0,
-                    ZIndex = 2,
+                    ZIndex = 3,
+                    TextTransparency = 0.35,
                     TextSize = Library.TextSize.Normal,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Text"]:AddToTheme({TextColor3 = "Text"})      
@@ -4886,7 +4916,9 @@ end
                 Items["Page"].Instance.Parent = Bool and Page.Window.Items["Content"].Instance or Library.UnusedHolder.Instance
 
                 if Page.Active then
-                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 0.25})
+                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 0.25})
+                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 3, 0.6, 0)})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0})
                     Items["Page"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 0)})
 
                     for Index, Value in Page.Sections do 
@@ -4895,7 +4927,9 @@ end
                         end)
                     end
                 else
-                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 1})
+                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 1})
+                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 3, 0, 0)})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.35})
                     Items["Page"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 60)})
                 end
 
@@ -4933,6 +4967,20 @@ end
                 end)
             end
 
+            Items["Inactive"]:OnHover(function()
+                if not Page.Active then
+                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 0.82})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.1})
+                end
+            end)
+
+            Items["Inactive"]:OnHoverLeave(function()
+                if not Page.Active then
+                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 1})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.35})
+                end
+            end)
+
             Library:TapConnect(Items["Inactive"], function()
                 if Page.Active then
                     return
@@ -4953,7 +5001,11 @@ TableInsert(Page.Window.Pages, Page)
 
 -- === Регистрация страницы в категорию ===
 if Data.Category then
-    table.insert(Data.Category.Elements, Page)
+    if Data.Category.AddPage then
+        Data.Category:AddPage(Page)
+    else
+        table.insert(Data.Category.Elements, Page)
+    end
 end
 
 return setmetatable(Page, Library.Pages)
