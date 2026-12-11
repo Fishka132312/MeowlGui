@@ -1,4 +1,4 @@
-local Library do ----129
+local Library do ----130
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -3461,10 +3461,13 @@ Size = UDim2New(0, 213, 1, -12),
                         -- без твина: 1-в-1 за пальцем, никакого «резинового» ощущения
                         Gui.Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
                     else
-                        Items["MainFrame"]:Tween(
+                        local Target = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
+
+                        Window.DragTween = Items["MainFrame"]:Tween(
                             TweenInfo.new(0.08, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-                            {Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)}
+                            {Position = Target}
                         )
+                        Window.DragTarget = Target
                     end
                 end
 
@@ -3531,6 +3534,26 @@ Size = UDim2New(0, 213, 1, -12),
                         Set(Input)
                     end
                 end)
+
+                -- обрывает перетаскивание окна и доводит недоигранный твин до конца сразу,
+                -- чтобы окно не доезжало пару пикселей уже после сворачивания
+                function Window:StopDrag()
+                    Dragging = false
+                    DragInput = nil
+
+                    local Active = Window.DragTween and Window.DragTween.Tween
+
+                    if Active and Active.PlaybackState == Enum.PlaybackState.Playing then
+                        pcall(function() Active:Cancel() end)
+
+                        if Window.DragTarget then
+                            Gui.Position = Window.DragTarget
+                        end
+                    end
+
+                    Window.DragTween = nil
+                    Window.DragTarget = nil
+                end
 
                 if IsMobile then
                     Items["FloatingButton"] = Instances:Create("TextButton", {
@@ -4143,7 +4166,8 @@ end
                 local BarButtonSize = IsMobile and 38 or 32
                 local BarPad = 6
                 local BarGripWidth = 128 -- место слева под логотип, название и перетаскивание
-                local BarWidth = BarGripWidth + BarPad * 3 + BarButtonSize * 2
+                local BarGap = 8 -- такой же зазор между "-" и крестиком, как в самом окне (52 - 12 - 32)
+                local BarWidth = BarGripWidth + BarPad * 2 + BarGap + BarButtonSize * 2
                 local BarHeight = BarPad * 2 + BarButtonSize
 
                 Window.Minimized = false
@@ -4248,7 +4272,7 @@ end
                     })  MiniTitle:AddToTheme({TextColor3 = "Text"})
 
                     -- слева "-" (развернуть), справа крестик
-                    CreateBarButton(MiniBar.Instance, UDim2New(1, -(BarPad * 2 + BarButtonSize), 0, BarPad),
+                    CreateBarButton(MiniBar.Instance, UDim2New(1, -(BarPad + BarGap + BarButtonSize), 0, BarPad),
                         UDim2New(0, BarButtonSize, 0, BarButtonSize), 11, "Minimize", function()
                             Window:Restore()
                         end)
@@ -4353,6 +4377,10 @@ end
                 function Window:Minimize()
                     if Window.Minimized or not Window.IsOpen then
                         return
+                    end
+
+                    if Window.StopDrag then
+                        Window:StopDrag()
                     end
 
                     local Bar = BuildMiniBar()
