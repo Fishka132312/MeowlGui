@@ -1,4 +1,4 @@
-local Library do ----123
+local Library do ----124
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -10022,6 +10022,29 @@ end)
                 end)
             end)
 
+            local DigitNames = {
+                ["0"] = "Zero", ["1"] = "One", ["2"] = "Two", ["3"] = "Three", ["4"] = "Four",
+                ["5"] = "Five", ["6"] = "Six", ["7"] = "Seven", ["8"] = "Eight", ["9"] = "Nine"
+            }
+
+            -- принять клавишу: Code - Enum.KeyCode, Escape / Enter отменяют выбор
+            local function CommitMenuKey(Code)
+                if not MenuKeyListening then
+                    return
+                end
+
+                MenuKeyListening = false
+                Window.LastToggle = tick()
+
+                if Code ~= Enum.KeyCode.Escape and Code ~= Enum.KeyCode.Return then
+                    MenuKeyName = Code.Name
+                    Library.MenuKeybind = tostring(Code)
+                end
+
+                MenuKeyInput:ReleaseFocus()
+            end
+
+            -- способ 1: само нажатие клавиши
             Library:Connect(UserInputService.InputBegan, function(Input)
                 if not MenuKeyListening then
                     return
@@ -10031,24 +10054,28 @@ end)
                     return
                 end
 
-                local Code = Input.KeyCode
-
-                if Code == Enum.KeyCode.Unknown then
+                if Input.KeyCode == Enum.KeyCode.Unknown then
                     return
                 end
 
-                MenuKeyListening = false
-                Window.LastToggle = tick()
-
-                -- Escape / Enter - отмена, остаётся прежняя клавиша
-                if Code ~= Enum.KeyCode.Escape and Code ~= Enum.KeyCode.Return then
-                    MenuKeyName = Code.Name
-                    Library.MenuKeybind = tostring(Code)
-                end
-
-                MenuKeyInput:ReleaseFocus()
+                CommitMenuKey(Input.KeyCode)
             end)
 
+            -- способ 2 (запасной): TextBox сам напечатал символ - берём клавишу из него
+            Library:Connect(MenuKeyInput:GetPropertyChangedSignal("Text"), function()
+                if not MenuKeyListening or MenuKeyInput.Text == "" then
+                    return
+                end
+
+                local Char = string.upper(string.sub(MenuKeyInput.Text, 1, 1))
+                local Code = KeyCodeFromName(DigitNames[Char] or Char)
+
+                if Code then
+                    CommitMenuKey(Code)
+                else
+                    MenuKeyInput.Text = ""
+                end
+            end)
 
             ExtraSection:Slider({
                 Name = "UI Scale",
