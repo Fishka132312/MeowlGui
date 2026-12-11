@@ -1,4 +1,4 @@
-local Library do ----117
+local Library do ----118
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -3353,7 +3353,7 @@ Items["MainFrame"].Instance.Size = UDim2New(0, DefW, 0, DefH)
     Visible = true,
     BorderColor3 = FromRGB(0, 0, 0),
     AnchorPoint = Vector2New(1, 0),
-    BackgroundTransparency = 0.25,
+    BackgroundTransparency = 0.55,
 Position = UDim2New(0, -6, 0, 6),     -- отступ 6px справа и 6px сверху
 Size = UDim2New(0, 213, 1, -12),
     ZIndex = 2,
@@ -6085,6 +6085,13 @@ end
                 Value = false
             }
 
+            -- цвет галочки зависит от яркости акцента
+            local function CheckColor()
+                local A = Library.Theme.Accent
+                local Bright = (A.R * 0.299 + A.G * 0.587 + A.B * 0.114) > 0.6
+                return Bright and FromRGB(15, 15, 20) or FromRGB(255, 255, 255)
+            end
+
             local Items = { } do 
                 Items["Toggle"] = Instances:Create("TextButton", {
                     Parent = Toggle.Section.Items["Content"].Instance,
@@ -6155,6 +6162,7 @@ end
                     ImageColor3 = FromRGB(255, 255, 255),
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })
+                Items["CheckImage"]:AddToTheme({ImageColor3 = CheckColor})
                 
                 Items["Text"] = Instances:Create("TextLabel", {
                     Parent = Items["Toggle"].Instance,
@@ -6215,9 +6223,7 @@ end
 
                 if Toggle.Value then 
                     Items["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {BackgroundTransparency = 0, Size = UDim2New(1, 0, 1, 0)})
-                    local A = Library.Theme.Accent
-                    local Bright = (A.R * 0.299 + A.G * 0.587 + A.B * 0.114) > 0.6
-                    Items["CheckImage"].Instance.ImageColor3 = Bright and FromRGB(15, 15, 20) or FromRGB(255, 255, 255)
+                    Items["CheckImage"].Instance.ImageColor3 = CheckColor()
                     Items["CheckImage"]:Tween(nil, {ImageTransparency = 0, Size = UDim2New(0, 12, 0, 10)})
                     Items["Stroke"]:ChangeItemTheme({Color = "Accent"})
                     Items["Stroke"]:Tween(nil, {Color = Library.Theme.Accent})
@@ -6233,6 +6239,12 @@ end
 
                     --Items["Gradient"].Instance.Enabled = false
                 end
+
+                -- если тема сменилась во время твина (автозагрузка конфига),
+                -- твин вернёт старый цвет обводки, поэтому выставляем актуальный
+                task.delay(Library.Tween.Time + 0.05, function()
+                    Items["Stroke"].Instance.Color = Library.Theme[Toggle.Value and "Accent" or "Outline"]
+                end)
 
                 if Toggle.Callback then 
                     Library:SafeCall(Toggle.Callback, Toggle.Value)
