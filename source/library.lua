@@ -1449,6 +1449,30 @@ end
         return StringFormat("flag_number_%s_%s", self.UnnamedFlags, HttpService:GenerateGUID(false))
     end
 
+    -- прозрачность по ключу темы фона (настраивается во вкладке UI)
+    Library.ElementAlpha = { ["Section Background"] = 0, ["Element"] = 0 }
+    Library.BaseAlpha = setmetatable({ }, { __mode = "k" })
+
+    Library.ApplyAlpha = function(self, Item, Key)
+        local Base = self.BaseAlpha[Item] or Item.BackgroundTransparency
+        self.BaseAlpha[Item] = Base
+
+        -- полностью прозрачные элементы не трогаем
+        if Base < 1 then
+            Item.BackgroundTransparency = Base + (1 - Base) * self.ElementAlpha[Key]
+        end
+    end
+
+    Library.SetElementAlpha = function(self, Key, Alpha)
+        self.ElementAlpha[Key] = Alpha
+
+        for _, Data in self.ThemeItems do
+            if Data.Properties.BackgroundColor3 == Key then
+                self:ApplyAlpha(Data.Item, Key)
+            end
+        end
+    end
+
     Library.AddToTheme = function(self, Item, Properties)
         Item = Item.Instance or Item 
 
@@ -1466,6 +1490,11 @@ end
             elseif type(Value) == "function" then
                 Item[Property] = Value()
             end
+        end
+
+        local Key = Properties.BackgroundColor3
+        if type(Key) == "string" and (self.ElementAlpha[Key] or 0) > 0 then
+            self:ApplyAlpha(Item, Key)
         end
 
         TableInsert(self.ThemeItems, ThemeData)
@@ -3353,7 +3382,7 @@ Items["MainFrame"].Instance.Size = UDim2New(0, DefW, 0, DefH)
     Visible = true,
     BorderColor3 = FromRGB(0, 0, 0),
     AnchorPoint = Vector2New(1, 0),
-    BackgroundTransparency = 0.55,
+    BackgroundTransparency = 0.82,
 Position = UDim2New(0, -6, 0, 6),     -- отступ 6px справа и 6px сверху
 Size = UDim2New(0, 213, 1, -12),
     ZIndex = 2,
@@ -3828,7 +3857,7 @@ end
     Parent = Items["MainFrame"].Instance,
     Name = "\0",
     BorderColor3 = FromRGB(0, 0, 0),
-    BackgroundTransparency = 0.55,
+    BackgroundTransparency = 0.82,
     Position = UDim2New(0, 6, 0, 55),
     Size = UDim2New(1, -12, 1, -61),
     ZIndex = 2,
@@ -9603,6 +9632,77 @@ end)
                 end
             })
 
+        end
+
+        local TransparencySection = Page:Section({Name = "Transparency", Side = 2, icon = "https://i.postimg.cc/763r3Gbj/Bez-imeni-1.png"}) do
+
+            TransparencySection:Slider({
+                Name = "Panels",
+                Tooltip = "Main panel and tab list",
+                Flag = "PanelTransparency",
+                Min = 0,
+                Max = 100,
+                Default = 82,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    for _, Name in {"Content", "LeftTabs"} do
+                        local Panel = Window.Items and Window.Items[Name]
+                        if Panel then
+                            Panel.Instance.BackgroundTransparency = Value / 100
+                        end
+                    end
+                end
+            })
+
+            TransparencySection:Slider({
+                Name = "Cards",
+                Tooltip = "Settings cards inside tabs",
+                Flag = "CardTransparency",
+                Min = 0,
+                Max = 90,
+                Default = 0,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    Library:SetElementAlpha("Section Background", Value / 100)
+                end
+            })
+
+            TransparencySection:Slider({
+                Name = "Elements",
+                Tooltip = "Checkboxes, dropdowns, sliders and buttons",
+                Flag = "ElementTransparency",
+                Min = 0,
+                Max = 90,
+                Default = 0,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    Library:SetElementAlpha("Element", Value / 100)
+                end
+            })
+
+            TransparencySection:Slider({
+                Name = "Image Darkness",
+                Tooltip = "How much the custom background image is darkened",
+                Flag = "BackgroundDarkness",
+                Min = 0,
+                Max = 100,
+                Default = 35,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    DarknessStrength = Value / 100
+
+                    local Holder = Window.Items and Window.Items["BackgroundHolder"]
+                    local Bg = Holder and Holder.Instance:FindFirstChild("CustomBackground")
+                    if Bg then
+                        local Grey = 255 * (1 - DarknessStrength)
+                        Bg.ImageColor3 = FromRGB(Grey, Grey, Grey)
+                    end
+                end
+            })
         end
 
         return Page
