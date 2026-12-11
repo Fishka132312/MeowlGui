@@ -1,4 +1,4 @@
-local Library do ----120
+local Library do ----121
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -1563,6 +1563,8 @@ end
         return false, DecodeError
     end
 
+    Library.LoadingConfig = true
+
     local Success, Result = Library:SafeCall(function()
         for Index, Value in Decoded do 
             local SetFunction = Library.SetFlags[Index]
@@ -1586,6 +1588,8 @@ end
             Library:SafeCall(Hook)
         end
     end)
+
+    Library.LoadingConfig = false
 
     return Success, Result
 end
@@ -9384,6 +9388,53 @@ end)
 	"Frozen Skies",
 }
 
+        -- ==================== ЦВЕТА ИНТЕРФЕЙСА ДЛЯ ФОНОВ ====================
+        -- Здесь для любого фона из списка выше можно указать цвета интерфейса.
+        -- Если фона тут нет, при его выборе меняется только картинка.
+        -- Два варианта записи:
+        --   1) имя готовой цветовой схемы из списка Color Scheme:
+        --        ["Komaru"] = "Rose",
+        --   2) свои цвета:
+        --        ["Colette"] = {
+        --            Accent = FromRGB(255, 120, 160),         -- первый цвет градиента
+        --            AccentGradient = FromRGB(160, 90, 255),  -- второй цвет градиента
+        --            Interface = FromRGB(120, 60, 90),        -- цвет интерфейса (необязательно)
+        --        },
+        local BackgroundThemes = {
+        }
+
+        local function ApplyBackgroundTheme(Name)
+            local Spec = BackgroundThemes[Name]
+
+            if not Spec then
+                return
+            end
+
+            if type(Spec) == "string" then
+                Library:SetThemePreset(Spec)
+
+                if AccentColorpicker then
+                    AccentColorpicker:Set(Library.Theme.Accent)
+                end
+                if AccentGradientColorpicker then
+                    AccentGradientColorpicker:Set(Library.Theme.AccentGradient)
+                end
+                if InterfaceColorpicker then
+                    InterfaceColorpicker:Set(Library.Theme.Element)
+                end
+            elseif type(Spec) == "table" then
+                if Spec.Accent and AccentColorpicker then
+                    AccentColorpicker:Set(Spec.Accent)
+                end
+                if Spec.AccentGradient and AccentGradientColorpicker then
+                    AccentGradientColorpicker:Set(Spec.AccentGradient)
+                end
+                if Spec.Interface and InterfaceColorpicker then
+                    InterfaceColorpicker:Set(Spec.Interface)
+                end
+            end
+        end
+
         local DarknessStrength = 0.35
 
         local function HashString(Str)
@@ -9405,7 +9456,7 @@ end)
             PresetsSection:Divider()
 
             PresetsSection:Dropdown({
-                Name = "Theme Preset",
+                Name = "Color Scheme",
                 Tooltip = "Changes the whole interface color scheme in one click",
                 Flag = "ThemePreset",
                 Items = ThemeOrder,
@@ -9428,8 +9479,8 @@ end)
             PresetsSection:Divider()
 
             PresetsSection:Dropdown({
-                Name = "Background Presets",
-                Tooltip = "Ready background images. None returns the default background",
+                Name = "Theme Preset",
+                Tooltip = "Changes the background image and, if colors are set for it, the interface colors. None returns the default background",
                 Flag = "BackgroundPreset",
                 Items = BackgroundOrder,
                 Default = "None",
@@ -9450,6 +9501,11 @@ end)
 
                     if ApplyBackgroundFunc then
                         ApplyBackgroundFunc()
+                    end
+
+                    -- при загрузке конфига цвета берутся из сохранённых флагов, не трогаем
+                    if not Library.LoadingConfig then
+                        ApplyBackgroundTheme(Value)
                     end
                 end
             })
