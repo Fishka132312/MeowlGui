@@ -1,4 +1,4 @@
-local Library do ----124
+local Library do ----125
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -4032,6 +4032,275 @@ end
                     return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
                 end})
 
+                -- ===================== MINIMIZE =====================
+                -- кнопка "-" слева от крестика сворачивает окно в маленькую панель с двумя кнопками
+                local function CreateBarButton(Parent, Position, Size, ZIndexValue, Kind, Callback)
+                    local Button = Instances:Create("TextButton", {
+                        Parent = Parent,
+                        Name = "\0",
+                        Text = "",
+                        AutoButtonColor = false,
+                        AnchorPoint = Vector2New(1, 0),
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 0.2,
+                        Position = Position,
+                        Size = Size,
+                        ZIndex = ZIndexValue,
+                        BackgroundColor3 = FromRGB(27, 25, 29)
+                    })  Button:AddToTheme({BackgroundColor3 = "Element"})
+
+                    Instances:Create("UICorner", {
+                        Parent = Button.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 8)
+                    })
+
+                    local Accent = Instances:Create("Frame", {
+                        Parent = Button.Instance,
+                        Name = "\0",
+                        AnchorPoint = Vector2New(0.5, 0.5),
+                        BorderSizePixel = 0,
+                        Position = UDim2New(0.5, 0, 0.5, 0),
+                        Size = UDim2New(0, 0, 0, 0),
+                        ZIndex = ZIndexValue,
+                        BackgroundTransparency = 1,
+                        BackgroundColor3 = FromRGB(255, 255, 255)
+                    })
+
+                    Instances:Create("UICorner", {
+                        Parent = Accent.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 8)
+                    })
+
+                    Instances:Create("UIGradient", {
+                        Parent = Accent.Instance,
+                        Name = "\0",
+                        Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(255, 255, 255)), RGBSequenceKeypoint(1, FromRGB(143, 143, 143))},
+                        Rotation = -115
+                    }):AddToTheme({Color = function()
+                        return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
+                    end})
+
+                    if Kind == "Minimize" then
+                        local Dash = Instances:Create("Frame", {
+                            Parent = Button.Instance,
+                            Name = "\0",
+                            AnchorPoint = Vector2New(0.5, 0.5),
+                            BorderSizePixel = 0,
+                            BackgroundTransparency = 0.3,
+                            Position = UDim2New(0.5, 0, 0.5, 0),
+                            Size = UDim2New(0, 11, 0, 2),
+                            ZIndex = ZIndexValue + 1,
+                            BackgroundColor3 = FromRGB(240, 240, 240)
+                        })  Dash:AddToTheme({BackgroundColor3 = "Text"})
+
+                        Instances:Create("UICorner", {
+                            Parent = Dash.Instance,
+                            Name = "\0",
+                            CornerRadius = UDimNew(0, 1)
+                        })
+                    else
+                        local Icon = Instances:Create("ImageLabel", {
+                            Parent = Button.Instance,
+                            Name = "\0",
+                            ImageColor3 = FromRGB(240, 240, 240),
+                            ImageTransparency = 0.3,
+                            Size = UDim2New(0, 11, 0, 11),
+                            AnchorPoint = Vector2New(0.5, 0.5),
+                            Image = "rbxassetid://130510492706892",
+                            BackgroundTransparency = 1,
+                            Position = UDim2New(0.5, 0, 0.5, 0),
+                            ZIndex = ZIndexValue + 1,
+                            BorderSizePixel = 0
+                        })  Icon:AddToTheme({ImageColor3 = "Text"})
+                    end
+
+                    Button:OnHover(function()
+                        Accent:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            Size = UDim2New(1, 0, 1, 0),
+                            BackgroundTransparency = 0
+                        })
+                    end)
+
+                    Button:OnHoverLeave(function()
+                        Accent:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            Size = UDim2New(0, 0, 0, 0),
+                            BackgroundTransparency = 1
+                        })
+                    end)
+
+                    Library:TapConnect(Button, Callback)
+
+                    return Button
+                end
+
+                local BarButtonSize = IsMobile and 38 or 32
+                local BarPad = 6
+                local BarWidth = BarPad * 3 + BarButtonSize * 2
+                local BarHeight = BarPad * 2 + BarButtonSize
+
+                Window.Minimized = false
+
+                local MiniBar
+                local MiniOrigin = Vector2New(0, 0)
+                local MiniDragging = false
+                local MiniDragStart, MiniDragPos
+
+                local function BuildMiniBar()
+                    if MiniBar then
+                        return MiniBar
+                    end
+
+                    MiniBar = Instances:Create("Frame", {
+                        Parent = Library.Holder.Instance,
+                        Name = "\0",
+                        Visible = false,
+                        Active = true,
+                        AnchorPoint = Vector2New(1, 0),
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 0.15,
+                        Size = UDim2New(0, BarWidth, 0, BarHeight),
+                        ZIndex = 10,
+                        BackgroundColor3 = FromRGB(12, 12, 14)
+                    })  MiniBar:AddToTheme({BackgroundColor3 = "Background"})
+
+                    Instances:Create("UICorner", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 12)
+                    })
+
+                    Instances:Create("UIStroke", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        Thickness = 1,
+                        Transparency = 0.35,
+                        Color = Library.Theme.Outline,
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    }):AddToTheme({Color = "Outline"})
+
+                    -- слева "-" (развернуть), справа крестик
+                    CreateBarButton(MiniBar.Instance, UDim2New(1, -(BarPad * 2 + BarButtonSize), 0, BarPad),
+                        UDim2New(0, BarButtonSize, 0, BarButtonSize), 11, "Minimize", function()
+                            Window:Restore()
+                        end)
+
+                    CreateBarButton(MiniBar.Instance, UDim2New(1, -BarPad, 0, BarPad),
+                        UDim2New(0, BarButtonSize, 0, BarButtonSize), 11, "Close", function()
+                            Library:Unload()
+                        end)
+
+                    -- панель можно перетаскивать за свободное место
+                    MiniBar:Connect("InputBegan", function(Input)
+                        if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
+                            return
+                        end
+
+                        MiniDragging = true
+                        MiniDragStart = Vector2New(Input.Position.X, Input.Position.Y)
+                        MiniDragPos = Vector2New(MiniBar.Instance.Position.X.Offset, MiniBar.Instance.Position.Y.Offset)
+
+                        Input.Changed:Connect(function()
+                            if Input.UserInputState == Enum.UserInputState.End then
+                                MiniDragging = false
+                            end
+                        end)
+                    end)
+
+                    Library:Connect(UserInputService.InputChanged, function(Input)
+                        if not MiniDragging or not MiniBar then
+                            return
+                        end
+
+                        if Input.UserInputType ~= Enum.UserInputType.MouseMovement and Input.UserInputType ~= Enum.UserInputType.Touch then
+                            return
+                        end
+
+                        local Delta = Vector2New(Input.Position.X, Input.Position.Y) - MiniDragStart
+                        local Area = GetScreenArea()
+                        local S = Library:SyncPopupScale(MiniBar.Instance)
+
+                        local X = MathClamp(MiniDragPos.X + Delta.X, BarWidth * S, math.max(BarWidth * S, Area.X))
+                        local Y = MathClamp(MiniDragPos.Y + Delta.Y, 0, math.max(0, Area.Y - BarHeight * S))
+
+                        MiniBar.Instance.Position = UDim2New(0, X, 0, Y)
+                    end)
+
+                    return MiniBar
+                end
+
+                function Window:Minimize()
+                    if Window.Minimized or not Window.IsOpen then
+                        return
+                    end
+
+                    local Bar = BuildMiniBar()
+                    local Close = Items["CloseButton"].Instance
+                    local S = Library:SyncPopupScale(Bar.Instance)
+                    local Area = GetScreenArea()
+
+                    -- панель встаёт ровно туда, где был крестик, чтобы кнопки остались на месте
+                    local X = Close.AbsolutePosition.X + Close.AbsoluteSize.X + BarPad * S
+                    local Y = Close.AbsolutePosition.Y - BarPad * S
+
+                    X = MathClamp(X, BarWidth * S, math.max(BarWidth * S, Area.X))
+                    Y = MathClamp(Y, 0, math.max(0, Area.Y - BarHeight * S))
+
+                    MiniOrigin = Vector2New(X, Y)
+                    Bar.Instance.Position = UDim2New(0, X, 0, Y)
+                    Bar.Instance.Visible = true
+                    Window.Minimized = true
+
+                    Window:SetOpen(false)
+
+                    -- SetOpen мог отказать (идёт анимация) - откатываем
+                    if Window.IsOpen then
+                        Window.Minimized = false
+                        Bar.Instance.Visible = false
+                    end
+                end
+
+                function Window:Restore()
+                    if not Window.Minimized then
+                        return
+                    end
+
+                    Window.Minimized = false
+
+                    if MiniBar then
+                        MiniBar.Instance.Visible = false
+
+                        -- если панель перетащили - окно разворачивается там же
+                        local Current = Vector2New(MiniBar.Instance.Position.X.Offset, MiniBar.Instance.Position.Y.Offset)
+                        local Delta = Current - MiniOrigin
+
+                        if Delta.Magnitude > 1 then
+                            local Main = Items["MainFrame"].Instance
+                            Main.Position = UDim2New(0, Main.Position.X.Offset + Delta.X, 0, Main.Position.Y.Offset + Delta.Y)
+                        end
+                    end
+
+                    Window:SetOpen(true)
+                end
+
+                -- клавиша меню / плавающая кнопка: в свёрнутом виде прячет и показывает панель
+                function Window:Toggle()
+                    if Window.Minimized then
+                        if MiniBar then
+                            MiniBar.Instance.Visible = not MiniBar.Instance.Visible
+                        end
+                    else
+                        Window:SetOpen(not Window.IsOpen)
+                    end
+                end
+
+                Items["MinimizeButton"] = CreateBarButton(Items["MainFrame"].Instance,
+                    UDim2New(1, IsMobile and -58 or -52, 0, 10),
+                    UDim2New(0, BarButtonSize, 0, BarButtonSize), 2, "Minimize", function()
+                        Window:Minimize()
+                    end)
+
                 Items["CloseButton"]:OnHover(function()
                     Items["CloseIconAccent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                         Size = UDim2New(1, 0, 1, 0),
@@ -4154,7 +4423,7 @@ end
 
                 -- палец сдвинулся меньше чем на 10 пикселей = это тап, а не перетаскивание
                 if (Input.Position - TapStart).Magnitude <= 10 then
-                    Window:SetOpen(not Window.IsOpen)
+                    Window:Toggle()
                 end
             end)
         end
@@ -4197,7 +4466,7 @@ end
                     end
                     Window.LastToggle = tick()
 
-                    Window:SetOpen(not Window.IsOpen)
+                    Window:Toggle()
                 end
             end)
 
