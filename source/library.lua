@@ -1,4 +1,4 @@
-local Library do ----127
+local Library do ----128
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -4372,7 +4372,9 @@ end
                     MiniShown = true
                     FadeMiniBar(true)
 
+                    Window.SkipScale = true
                     Window:SetOpen(false)
+                    Window.SkipScale = false
 
                     -- SetOpen мог отказать (идёт анимация) - откатываем
                     if Window.IsOpen then
@@ -4406,7 +4408,9 @@ end
                     -- SetOpen может отказать, пока идёт анимация - пробуем ещё раз, чтобы окно не пропало
                     task.spawn(function()
                         for _ = 1, 30 do
+                            Window.SkipScale = true
                             Window:SetOpen(true)
+                            Window.SkipScale = false
 
                             if Window.IsOpen then
                                 break
@@ -4495,16 +4499,24 @@ end
                     AnimScale.Parent = Items["MainFrame"].Instance
                 end
 
+                -- при сворачивании в панель / разворачивании обратно окно только растворяется,
+                -- без масштаба: иначе оно съезжает к левому верхнему углу и панель выглядит смещённой
+                local SkipScale = Window.SkipScale
+
                 if Window.IsOpen then 
                     Items["MainFrame"].Instance.Visible = true 
 
-                    AnimScale.Scale = TargetScale * 0.96
+                    if not SkipScale then
+                        AnimScale.Scale = TargetScale * 0.96
 
-                    Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale}, true)
+                        Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale}, true)
+                    end
                 else
-                    AnimScale.Scale = TargetScale
+                    if not SkipScale then
+                        AnimScale.Scale = TargetScale
 
-                    Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale * 0.96}, true)
+                        Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale * 0.96}, true)
+                    end
                 end
 
                 local Descendants = Items["MainFrame"].Instance:GetDescendants()
