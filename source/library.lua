@@ -1,4 +1,4 @@
-local Library do ----119
+local Library do ----120
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -533,8 +533,37 @@ end
             Item = IsRawItem and Item or Item.Instance
             Info = Info or TweenInfo.new(Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction)
 
+            local Ok, Created = pcall(function()
+                return TweenService:Create(Item, Info, Goal)
+            end)
+
+            if not Ok then
+                -- запасной вариант: ставим значения сразу, без анимации
+                local Done = InstanceNew("BindableEvent")
+
+                for Property, Value in Goal do
+                    pcall(function()
+                        Item[Property] = Value
+                    end)
+                end
+
+                Created = {
+                    Completed = Done.Event,
+                    Play = function()
+                        task.defer(function()
+                            Done:Fire(Enum.PlaybackState.Completed)
+                        end)
+                    end,
+                    Pause = function() end,
+                    Cancel = function() end,
+                    Destroy = function()
+                        Done:Destroy()
+                    end
+                }
+            end
+
             local NewTween = {
-                Tween = TweenService:Create(Item, Info, Goal),
+                Tween = Created,
                 Info = Info,
                 Goal = Goal,
                 Item = Item
@@ -1391,7 +1420,7 @@ end
         local Ok, Err = coroutine.resume(NewThread)
 
         if not Ok then
-            warn("[Library] Ошибка в потоке: " .. debug.traceback(NewThread, tostring(Err)))
+            warn("[Library] Ошибка в потоке: " .. tostring(Err))
         end
 
         TableInsert(self.Threads, NewThread)
@@ -1399,9 +1428,8 @@ end
     end
     
     Library.SafeCall = function(self, Function, ...)
-        local Success, Result = xpcall(Function, function(Err)
-            return tostring(Err) .. "\n" .. debug.traceback()
-        end, ...)
+        local Arguements = { ... }
+        local Success, Result = pcall(Function, TableUnpack(Arguements))
 
         if not Success then
             warn("[Library] " .. tostring(Result))
