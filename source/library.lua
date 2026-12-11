@@ -1,4 +1,4 @@
-local Library do ----126
+local Library do ----127
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -4146,6 +4146,8 @@ end
                 local MiniBar
                 local MiniOrigin = Vector2New(0, 0)
                 local MiniDragging = false
+                local MiniShown = false
+                local MiniFadeToken = 0
                 local MiniDragStart, MiniDragPos
 
                 local function BuildMiniBar()
@@ -4290,6 +4292,59 @@ end
                     return MiniBar
                 end
 
+                -- плавно показать / спрятать мини-панель
+                local function FadeMiniBar(Show)
+                    if not MiniBar then
+                        return
+                    end
+
+                    local Root = MiniBar.Instance
+                    local FadeTime = 0.3
+
+                    MiniFadeToken += 1
+                    local Token = MiniFadeToken
+
+                    if Show then
+                        Root.Visible = true
+                    end
+
+                    local Descendants = Root:GetDescendants()
+                    TableInsert(Descendants, Root)
+
+                    local LastTween
+
+                    for _, Value in Descendants do
+                        local TransparencyProperty = Tween:GetProperty(Value)
+
+                        if not TransparencyProperty then
+                            continue
+                        end
+
+                        if type(TransparencyProperty) == "table" then
+                            for _, Property in TransparencyProperty do
+                                LastTween = Tween:FadeItem(Value, Property, Show, FadeTime)
+                            end
+                        else
+                            LastTween = Tween:FadeItem(Value, TransparencyProperty, Show, FadeTime)
+                        end
+                    end
+
+                    if not Show then
+                        -- прячем ровно в момент конца фейда, иначе на кадр вернётся исходная прозрачность
+                        local function Hide()
+                            if Token == MiniFadeToken then
+                                Root.Visible = false
+                            end
+                        end
+
+                        if LastTween and LastTween.Tween then
+                            LastTween.Tween.Completed:Once(Hide)
+                        else
+                            task.delay(FadeTime, Hide)
+                        end
+                    end
+                end
+
                 function Window:Minimize()
                     if Window.Minimized or not Window.IsOpen then
                         return
@@ -4313,15 +4368,17 @@ end
                         Library.MiniBarShadow.Instance.Visible = Library.Flags["WindowShadow"] ~= false
                     end
 
-                    Bar.Instance.Visible = true
                     Window.Minimized = true
+                    MiniShown = true
+                    FadeMiniBar(true)
 
                     Window:SetOpen(false)
 
                     -- SetOpen мог отказать (идёт анимация) - откатываем
                     if Window.IsOpen then
                         Window.Minimized = false
-                        Bar.Instance.Visible = false
+                        MiniShown = false
+                        FadeMiniBar(false)
                     end
                 end
 
@@ -4333,7 +4390,8 @@ end
                     Window.Minimized = false
 
                     if MiniBar then
-                        MiniBar.Instance.Visible = false
+                        MiniShown = false
+                        FadeMiniBar(false)
 
                         -- если панель перетащили - окно разворачивается там же
                         local Current = Vector2New(MiniBar.Instance.Position.X.Offset, MiniBar.Instance.Position.Y.Offset)
@@ -4345,14 +4403,26 @@ end
                         end
                     end
 
-                    Window:SetOpen(true)
+                    -- SetOpen может отказать, пока идёт анимация - пробуем ещё раз, чтобы окно не пропало
+                    task.spawn(function()
+                        for _ = 1, 30 do
+                            Window:SetOpen(true)
+
+                            if Window.IsOpen then
+                                break
+                            end
+
+                            task.wait(0.1)
+                        end
+                    end)
                 end
 
                 -- клавиша меню / плавающая кнопка: в свёрнутом виде прячет и показывает панель
                 function Window:Toggle()
                     if Window.Minimized then
                         if MiniBar then
-                            MiniBar.Instance.Visible = not MiniBar.Instance.Visible
+                            MiniShown = not MiniShown
+                            FadeMiniBar(MiniShown)
                         end
                     else
                         Window:SetOpen(not Window.IsOpen)
@@ -4413,23 +4483,28 @@ end
 
                 Debounce = true 
 
+                -- плавное появление / исчезновение: без отскока, масштаб + прозрачность одновременно
+                local FadeTime = Window.IsOpen and 0.35 or 0.3
+                local TargetScale = Library.TargetScale or 1
+
+                local AnimScale = Items["MainFrame"].Instance:FindFirstChildOfClass("UIScale")
+
+                if not AnimScale then
+                    AnimScale = InstanceNew("UIScale")
+                    AnimScale.Name = "OpenScale"
+                    AnimScale.Parent = Items["MainFrame"].Instance
+                end
+
                 if Window.IsOpen then 
                     Items["MainFrame"].Instance.Visible = true 
 
-                    local AnimScale = Items["MainFrame"].Instance:FindFirstChildOfClass("UIScale")
+                    AnimScale.Scale = TargetScale * 0.96
 
-                    if not AnimScale then
-                        AnimScale = InstanceNew("UIScale")
-                        AnimScale.Name = "OpenScale"
-                        AnimScale.Parent = Items["MainFrame"].Instance
-                    end
+                    Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale}, true)
+                else
+                    AnimScale.Scale = TargetScale
 
-                    -- анимация теперь идёт от пользовательского масштаба, а не жёстко к 1
-                    local TargetScale = Library.TargetScale or 1
-
-                    AnimScale.Scale = TargetScale * 0.93
-
-                    Tween:Create(AnimScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = TargetScale}, true)
+                    Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale * 0.96}, true)
                 end
 
                 local Descendants = Items["MainFrame"].Instance:GetDescendants()
@@ -4446,10 +4521,10 @@ end
 
                     if type(TransparencyProperty) == "table" then 
                         for _, Property in TransparencyProperty do 
-                            NewTween = Tween:FadeItem(Value, Property, Bool, Library.FadeSpeed)
+                            NewTween = Tween:FadeItem(Value, Property, Bool, FadeTime)
                         end
                     else
-                        NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, Library.FadeSpeed)
+                        NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, FadeTime)
                     end
                 end
                 
@@ -4459,13 +4534,18 @@ end
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
                     else
-                        task.delay(Library.FadeSpeed or 0.2, FadeCallback)
+                        task.delay(FadeTime, FadeCallback)
                     end
                 end
 
                 WhenFadeDone(function()
                     Debounce = false 
                     Items["MainFrame"].Instance.Visible = Window.IsOpen
+
+                    -- спрятанное окно возвращаем к нормальному масштабу, чтобы попапы считали от него
+                    if not Window.IsOpen then
+                        AnimScale.Scale = Library.TargetScale or 1
+                    end
                 end)
             end
 
