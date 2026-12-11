@@ -1,4 +1,4 @@
-local Library do ----116
+local Library do ----117
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -1084,17 +1084,21 @@ end
 
         local Bold = Font.new("rbxassetid://12187365364", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
 
+        local ExtraBold = Font.new("rbxassetid://12187365364", Enum.FontWeight.ExtraBold, Enum.FontStyle.Normal)
+
         Library.Fonts = {
             ["SemiBold"] = SemiBold,
             ["Regular"] = Regular,
             ["Light"] = Light,
-            ["Bold"] = Bold
+            ["Bold"] = Bold,
+            ["ExtraBold"] = ExtraBold
         }
 
         Library.Font = SemiBold      -- заголовки, названия табов, Title
 Library.FontRegular = Regular -- значения, описания, подписи слайдеров
 Library.FontLight = Light     -- SubTitle, hint-текст
 Library.FontBold = Bold       -- заголовки секций
+Library.FontHeavy = ExtraBold -- крупные заголовки карточек
     end
 
     -- ==================== SINGLE INSTANCE ====================
@@ -3280,9 +3284,9 @@ Instances:Create("UICorner", {
                     Name = "\0",
                     Color = FromRGB(59, 130, 246),
                     Thickness = 1,
-                    Transparency = 0.45,
+                    Transparency = 0.2,
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-                }):AddToTheme({Color = "Accent"})
+                }):AddToTheme({Color = "Outline"})
 
                 Library.UIScaleMultiplier = Library.UIScaleMultiplier or 1
 
@@ -3594,8 +3598,8 @@ Library:AutoHideScrollbar(Items["LeftTabs"], 0.6, 0.3)
 Window.Categories = {}
 
 function Window:Category(Name)
-    local TAB_HEIGHT = 42
-    local TAB_PADDING = 4
+    local TAB_HEIGHT = 48
+    local TAB_PADDING = 8
     local OpenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
     local Category = {
@@ -3617,14 +3621,14 @@ function Window:Category(Name)
     Instances:Create("UIListLayout", {
         Parent = Holder.Instance,
         Name = "\0",
-        Padding = UDimNew(0, 2),
+        Padding = UDimNew(0, 6),
         SortOrder = Enum.SortOrder.LayoutOrder
     })
 
     Instances:Create("UIPadding", {
         Parent = Holder.Instance,
         Name = "\0",
-        PaddingTop = UDimNew(0, 10),
+        PaddingTop = UDimNew(0, 14),
         PaddingBottom = UDimNew(0, 4)
     })
 
@@ -3824,7 +3828,7 @@ end
     Parent = Items["MainFrame"].Instance,
     Name = "\0",
     BorderColor3 = FromRGB(0, 0, 0),
-    BackgroundTransparency = 0.35,
+    BackgroundTransparency = 0.55,
     Position = UDim2New(0, 6, 0, 55),
     Size = UDim2New(1, -12, 1, -61),
     ZIndex = 2,
@@ -4784,7 +4788,7 @@ end)
                     AutoButtonColor = false,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
-                    Size = UDim2New(1, 0, 0, 42),
+                    Size = UDim2New(1, 0, 0, 48),
                     ZIndex = 2,
                     TextSize = Library.TextSize.Normal,
                     BackgroundColor3 = FromRGB(244, 244, 248)
@@ -4821,7 +4825,7 @@ Page.TabButton = Items["Inactive"]
                     BorderSizePixel = 0,
                     AnchorPoint = Vector2New(0, 0.5),
                     Position = UDim2New(0, 0, 0.5, 0),
-                    Size = UDim2New(0, 3, 0, 0),
+                    Size = UDim2New(0, 4, 0, 0),
                     ZIndex = 3
                 })  Items["Indicator"]:AddToTheme({BackgroundColor3 = "Accent"})
 
@@ -4842,12 +4846,12 @@ Page.TabButton = Items["Inactive"]
                     Name = "\0",
                     ImageColor3 = FromRGB(255, 255, 255),
                     BorderColor3 = FromRGB(0, 0, 0),
-                    Size = UDim2New(0, 20, 0, 20),
-                    ImageTransparency = 0.45,
+                    Size = UDim2New(0, 22, 0, 22),
+                    ImageTransparency = 0.15,
                     AnchorPoint = Vector2New(0, 0.5),
                     Image = Library:ResolveImage(Page.Icon),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 14, 0.5, 0),
+                    Position = UDim2New(0, 16, 0.5, 0),
                     ZIndex = 3,
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
@@ -4873,10 +4877,10 @@ Page.TabButton = Items["Inactive"]
                     AnchorPoint = Vector2New(0, 0.5),
                     Size = UDim2New(0, 0, 0, 15),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 46, 0.5, 0),
+                    Position = UDim2New(0, 50, 0.5, 0),
                     BorderSizePixel = 0,
                     ZIndex = 3,
-                    TextTransparency = 0.35,
+                    TextTransparency = 0.25,
                     TextSize = Library.TextSize.Medium,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Text"]:AddToTheme({TextColor3 = "Text"})      
@@ -4961,9 +4965,9 @@ end
                 Items["Page"].Instance.Parent = Bool and Page.Window.Items["Content"].Instance or Library.UnusedHolder.Instance
 
                 if Page.Active then
-                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 0.72})
+                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 0.5})
                     Items["Inactive"]:Tween(nil, {BackgroundTransparency = 1})
-                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 3, 0.55, 0)})
+                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 4, 0.7, 0)})
                     Items["Text"]:Tween(nil, {TextTransparency = 0})
                     Items["IconGradient"].Instance.Enabled = true
                     Items["Icon"]:Tween(nil, {ImageTransparency = 0})
@@ -4976,10 +4980,10 @@ end
                     end
                 else
                     Items["Highlight"]:Tween(nil, {BackgroundTransparency = 1})
-                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 3, 0, 0)})
-                    Items["Text"]:Tween(nil, {TextTransparency = 0.35})
+                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 4, 0, 0)})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.25})
                     Items["IconGradient"].Instance.Enabled = false
-                    Items["Icon"]:Tween(nil, {ImageTransparency = 0.45})
+                    Items["Icon"]:Tween(nil, {ImageTransparency = 0.15})
                     Items["Page"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 60)})
                 end
 
@@ -5019,17 +5023,17 @@ end
 
             Items["Inactive"]:OnHover(function()
                 if not Page.Active then
-                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 0.95})
+                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 0.94})
                     Items["Text"]:Tween(nil, {TextTransparency = 0.1})
-                    Items["Icon"]:Tween(nil, {ImageTransparency = 0.2})
+                    Items["Icon"]:Tween(nil, {ImageTransparency = 0})
                 end
             end)
 
             Items["Inactive"]:OnHoverLeave(function()
                 if not Page.Active then
                     Items["Inactive"]:Tween(nil, {BackgroundTransparency = 1})
-                    Items["Text"]:Tween(nil, {TextTransparency = 0.35})
-                    Items["Icon"]:Tween(nil, {ImageTransparency = 0.45})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.25})
+                    Items["Icon"]:Tween(nil, {ImageTransparency = 0.15})
                 end
             end)
 
@@ -5645,7 +5649,7 @@ end
                     Parent = Section.Page.ColumnsData[Section.Side].Instance,
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
-                    BackgroundTransparency = 0.15,
+                    BackgroundTransparency = 0.04,
                     ClipsDescendants = true,
                     Size = UDim2New(1, 0, 0, 45),
                     ZIndex = 2,
@@ -5657,7 +5661,7 @@ end
                     Parent = Items["Section"].Instance,
                     Name = "\0",
                     Thickness = 1,
-                    Transparency = 0.3,
+                    Transparency = 0.1,
                     Color = Library.Theme.Outline,
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 }):AddToTheme({Color = "Outline"})
@@ -5689,13 +5693,22 @@ end
                     Parent = Items["TopBackground"].Instance,
                     Name = "\0",
                     AnchorPoint = Vector2New(0, 0.5),
-                    Position = UDim2New(0, 15, 0.5, 0),
+                    Position = UDim2New(0, 18, 0.5, 0),
                     Size = UDim2New(0, 34, 0, 34),
-                    BackgroundTransparency = 0.82,
+                    BackgroundTransparency = 0,
                     BorderSizePixel = 0,
                     ZIndex = 2,
-                    BackgroundColor3 = FromRGB(145, 100, 255)
-                })  Items["IconTile"]:AddToTheme({BackgroundColor3 = "Accent"})
+                    BackgroundColor3 = FromRGB(31, 30, 41)
+                })  Items["IconTile"]:AddToTheme({BackgroundColor3 = "Element"})
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["IconTile"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.2,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = "Outline"})
 
                 Instances:Create("UICorner", {
                     Parent = Items["IconTile"].Instance,
@@ -5720,6 +5733,7 @@ end
                 Instances:Create("UIGradient", {
                     Parent = Items["Icon"].Instance,
                     Name = "\0",
+                    Enabled = false,
                     Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(131, 131, 131)), RGBSequenceKeypoint(1, FromRGB(255, 255, 255))}
                 }):AddToTheme({Color = function()
                     return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
@@ -5734,7 +5748,7 @@ end
                     AutomaticSize = Enum.AutomaticSize.X,
                     Size = UDim2New(0, 0, 0, 14),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 61, 0, 33),
+                    Position = UDim2New(0, 64, 0, 34),
                     TextTransparency = 0.45,
                     ZIndex = 2,
                     TextSize = Library.TextSize.Small,
@@ -5750,16 +5764,16 @@ end
                 Items["Title"] = Instances:Create("TextLabel", {
                     Parent = Items["TopBackground"].Instance,
                     Name = "\0",
-                    FontFace = Library.FontBold or Library.Font,
+                    FontFace = Library.FontHeavy or Library.FontBold or Library.Font,
                     TextColor3 = FromRGB(248, 248, 248),
                     Text = Section.Name,
                     AutomaticSize = Enum.AutomaticSize.X,
                     Size = UDim2New(0, 0, 0, 18),
                     BackgroundTransparency = 1,
                     -- Сохранил твою логику центрирования из прошлого вопроса
-                    Position = (Section.Description == "") and UDim2New(0, 61, 0, 21) or UDim2New(0, 61, 0, 12),
+                    Position = (Section.Description == "") and UDim2New(0, 64, 0, 21) or UDim2New(0, 64, 0, 12),
                     ZIndex = 2,
-                    TextSize = Library.TextSize.Large,
+                    TextSize = Library.TextSize.Large + 1,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Title"]:AddToTheme({TextColor3 = "Text"})
                 
@@ -5825,8 +5839,8 @@ end
                     Name = "\0",
                     AnchorPoint = Vector2New(0.5, 1),
                     Position = UDim2New(0.5, 0, 1, 0),
-                    Size = UDim2New(1, -30, 0, 1),
-                    BackgroundTransparency = 0.4,
+                    Size = UDim2New(1, -36, 0, 1),
+                    BackgroundTransparency = 0.65,
                     BorderSizePixel = 0,
                     ZIndex = 2,
                     BackgroundColor3 = FromRGB(46, 45, 60)
@@ -5963,8 +5977,8 @@ end
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 15, 0, 16),
-                    Size = UDim2New(1, -30, 0, 0),
+                    Position = UDim2New(0, 18, 0, 18),
+                    Size = UDim2New(1, -36, 0, 0),
                     BorderSizePixel = 0,
                     AutomaticSize = Enum.AutomaticSize.Y,
                     BackgroundColor3 = FromRGB(255, 255, 255)
@@ -5973,7 +5987,7 @@ end
                 Instances:Create("UIListLayout", {
                     Parent = Items["Content"].Instance,
                     Name = "\0",
-                    Padding = UDimNew(0, 11),
+                    Padding = UDimNew(0, 13),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })                
 
@@ -6000,7 +6014,7 @@ end
                 Instances:Create("UIPadding", {
                     Parent = Items["Content"].Instance,
                     Name = "\0",
-                    PaddingBottom = UDimNew(0, 18)
+                    PaddingBottom = UDimNew(0, 22)
                 })
 
                 Section.Items = Items
@@ -6102,7 +6116,7 @@ end
                 Items["Stroke"] = Instances:Create("UIStroke", {
                     Parent = Items["Indicator"].Instance,
                     Name = "\0",
-                    Thickness = 1.5,
+                    Thickness = 1,
                     Transparency = 0,
                     Color = Library.Theme.Outline,
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -6201,6 +6215,9 @@ end
 
                 if Toggle.Value then 
                     Items["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {BackgroundTransparency = 0, Size = UDim2New(1, 0, 1, 0)})
+                    local A = Library.Theme.Accent
+                    local Bright = (A.R * 0.299 + A.G * 0.587 + A.B * 0.114) > 0.6
+                    Items["CheckImage"].Instance.ImageColor3 = Bright and FromRGB(15, 15, 20) or FromRGB(255, 255, 255)
                     Items["CheckImage"]:Tween(nil, {ImageTransparency = 0, Size = UDim2New(0, 12, 0, 10)})
                     Items["Stroke"]:ChangeItemTheme({Color = "Accent"})
                     Items["Stroke"]:Tween(nil, {Color = Library.Theme.Accent})
@@ -7128,6 +7145,15 @@ end
                     TextSize = Library.TextSize.Normal,
                     BackgroundColor3 = FromRGB(27, 26, 29)
                 })  Items["RealDropdown"]:AddToTheme({BackgroundColor3 = "Element"})
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["RealDropdown"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.15,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = "Outline"})
                 
                 Instances:Create("UICorner", {
                     Parent = Items["RealDropdown"].Instance,
@@ -7837,7 +7863,7 @@ end
                     Parent = Divider.Section.Items["Content"].Instance,
                     Name = "\0",
                     BackgroundTransparency = 1,
-                    Size = UDim2New(1, 0, 0, 10),
+                    Size = UDim2New(1, 0, 0, 12),
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })
@@ -7845,7 +7871,7 @@ end
                 Items["Line"] = Instances:Create("Frame", {
                     Parent = Items["Divider"].Instance,
                     Name = "\0",
-                    BackgroundTransparency = 0.35,
+                    BackgroundTransparency = 0.7,
                     AnchorPoint = Vector2New(0, 0.5),
                     Position = UDim2New(0, 0, 0.5, 0),
                     Size = UDim2New(1, 0, 0, 1),
@@ -7893,14 +7919,14 @@ end
                 Instances:Create("UIListLayout", {
                     Parent = Items["Paragraph"].Instance,
                     Name = "\0",
-                    Padding = UDimNew(0, 3),
+                    Padding = UDimNew(0, 4),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })
 
                 Items["Title"] = Instances:Create("TextLabel", {
                     Parent = Items["Paragraph"].Instance,
                     Name = "\0",
-                    FontFace = Library.Font,
+                    FontFace = Library.FontBold or Library.Font,
                     Text = Paragraph.Name,
                     TextColor3 = FromRGB(240, 240, 240),
                     TextXAlignment = Enum.TextXAlignment.Left,
