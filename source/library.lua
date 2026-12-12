@@ -1,4 +1,4 @@
-local Library do ----131
+local Library do ----132
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -1827,20 +1827,26 @@ end
     BaseTransparency = BaseTransparency or 0.6
     HoverTransparency = HoverTransparency or 0.3
 
-    -- Запоминаем исходную толщину полосы, чтобы потом её восстанавливать.
     local OriginalThickness = Instance_.ScrollBarThickness
 
     local function CanScroll()
         return Instance_.AbsoluteCanvasSize.Y > Instance_.AbsoluteWindowSize.Y + 1
     end
 
+    -- Apply only when scrollability changes: UIScale animation fires size signals and would override the fade
+    local LastState
+
     local function UpdateScrollbar()
-        if CanScroll() then
+        local State = CanScroll()
+        if State == LastState then
+            return
+        end
+        LastState = State
+
+        if State then
             Instance_.ScrollBarThickness = OriginalThickness
             Instance_.ScrollBarImageTransparency = BaseTransparency
         else
-            -- Не просто прячем прозрачностью — обнуляем саму толщину,
-            -- иначе в углу остаётся артефакт/пиксель от полосы скролла.
             Instance_.ScrollBarThickness = 0
             Instance_.ScrollBarImageTransparency = 1
         end
