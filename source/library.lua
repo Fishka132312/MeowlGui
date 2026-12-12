@@ -1,4 +1,4 @@
-local Library do ----130
+local Library do ----131
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -8249,6 +8249,907 @@ end
             Image.Items = Items
             Image.Section.Elements[#Image.Section.Elements+1] = Image
             return Image
+        end
+
+        -- ===== Chart: график значений во времени (24H / 7D / 30D / ALL, наведение показывает значение и время) =====
+        -- Section:Chart({ Name = "Trophies", Height = 130, Suffix = "", Decimals = 1,
+        --     Ranges = {{"24H", 86400}, {"7D", 604800}, {"30D", 2592000}, {"ALL", 0}}, Default = "24H" })
+        -- Chart:AddPoint(value [, unixTime])   -- добавить точку (время по умолчанию os.time())
+        -- Chart:SetData({ {t = unix, v = value}, ... })  /  Chart:GetData()  /  Chart:Clear()
+        -- Chart:SetRange("7D")
+        Library.Sections.Chart = function(self, Data)
+            Data = Data or { }
+
+            local Chart = {
+                Window = self.Window,
+                Page = self.Page,
+                Section = self,
+
+                Name = Data.Name or Data.name or "Chart",
+                Flag = Data.Flag or Data.flag or Library:NextFlag(),
+                Height = Data.Height or Data.height or 130,
+                Prefix = Data.Prefix or Data.prefix or "",
+                Suffix = Data.Suffix or Data.suffix or "",
+                Decimals = Data.Decimals or Data.decimals or 1,
+                Color = Data.Color or Data.color,
+                Ranges = Data.Ranges or Data.ranges or {{"24H", 86400}, {"7D", 604800}, {"30D", 2592000}, {"ALL", 0}},
+                Format = Data.Format or Data.format,
+                MaxStored = Data.MaxStored or Data.maxstored or 5000,
+                Callback = Data.Callback or Data.callback or function() end,
+
+                Range = nil,
+                Points = { }
+            }
+
+            Chart.Range = Data.Default or Data.default or Chart.Ranges[1][1]
+
+            local Up, Down = FromRGB(94, 203, 127), FromRGB(235, 87, 87)
+            local HeaderH = Touch(30, 24)
+            local SummaryH = 18
+            local AxisH = 16
+            local ButtonW = Touch(40, 34)
+            local ButtonH = Touch(26, 22)
+            local ColumnW = Touch(4, 3)
+            local Thickness = Touch(3, 2)
+
+            local View = nil
+            local RenderQueued = false
+            local TouchToken = 0
+            local SegPool, ColPool = { }, { }
+
+            local function FormatNumber(Value)
+                if Chart.Format then
+                    local Ok, Result = pcall(Chart.Format, Value)
+                    if Ok then
+                        return tostring(Result)
+                    end
+                end
+
+                Value = Library:Round(Value, Chart.Decimals)
+
+                local Digits = 0
+                if Chart.Decimals < 1 then
+                    Digits = MathClamp(MathFloor(-math.log10(Chart.Decimals) + 0.5), 0, 3)
+                end
+
+                local Text = StringFormat("%." .. Digits .. "f", MathAbs(Value))
+                local Whole, Fraction = string.match(Text, "^(%d+)(.*)$")
+                Whole = string.reverse((string.gsub(string.reverse(Whole), "(%d%d%d)", "%1,")))
+
+                if string.sub(Whole, 1, 1) == "," then
+                    Whole = string.sub(Whole, 2)
+                end
+
+                return (Value < 0 and "-" or "") .. Chart.Prefix .. Whole .. Fraction .. Chart.Suffix
+            end
+
+            local function FormatDelta(Value)
+                if Value == 0 then
+                    return FormatNumber(0)
+                end
+
+                return (Value > 0 and "+" or "") .. FormatNumber(Value)
+            end
+
+            local function FormatTime(T, Long)
+                return os.date(Long and "%d.%m" or "%d.%m %H:%M", T)
+            end
+
+            local function RangeSeconds()
+                for _, Entry in Chart.Ranges do
+                    if Entry[1] == Chart.Range then
+                        return Entry[2] or 0
+                    end
+                end
+
+                return 0
+            end
+
+            local Items = { } do
+                Items["Chart"] = Instances:Create("Frame", {
+                    Parent = Chart.Section.Items["Content"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 0, HeaderH + SummaryH + Chart.Height + AxisH + 6),
+                    BorderSizePixel = 0,
+                    ZIndex = 2,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                -- шапка: название + кнопки диапазонов
+                local ButtonsWidth = #Chart.Ranges * ButtonW + (#Chart.Ranges - 1) * 3
+
+                Items["Title"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontBold or Library.Font,
+                    Text = Chart.Name,
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Size = UDim2New(1, -(ButtonsWidth + 6), 0, HeaderH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Normal,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Title"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["Buttons"] = Instances:Create("Frame", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    AnchorPoint = Vector2New(1, 0),
+                    Position = UDim2New(1, 0, 0, 0),
+                    Size = UDim2New(0, ButtonsWidth, 0, HeaderH),
+                    ZIndex = 3,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                Instances:Create("UIListLayout", {
+                    Parent = Items["Buttons"].Instance,
+                    Name = "\0",
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    HorizontalAlignment = Enum.HorizontalAlignment.Right,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    Padding = UDimNew(0, 3),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                Items["RangeButtons"] = { }
+
+                for Index, Entry in Chart.Ranges do
+                    local Button = Instances:Create("TextButton", {
+                        Parent = Items["Buttons"].Instance,
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        Text = tostring(Entry[1]),
+                        TextColor3 = FromRGB(240, 240, 240),
+                        AutoButtonColor = false,
+                        LayoutOrder = Index,
+                        Size = UDim2New(0, ButtonW, 0, ButtonH),
+                        ZIndex = 3,
+                        TextSize = Library.TextSize.Small,
+                        BackgroundColor3 = FromRGB(31, 30, 41)
+                    })  Button:AddToTheme({BackgroundColor3 = "Element", TextColor3 = "Text"})
+
+                    Instances:Create("UICorner", {
+                        Parent = Button.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 5)
+                    })
+
+                    Items["RangeButtons"][Entry[1]] = Button
+                end
+
+                -- строка: последнее значение + изменение за диапазон
+                Items["Summary"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    RichText = true,
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Position = UDim2New(0, 0, 0, HeaderH),
+                    Size = UDim2New(1, 0, 0, SummaryH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Normal,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Summary"]:AddToTheme({TextColor3 = "Text"})
+
+                -- область графика
+                Items["Plot"] = Instances:Create("Frame", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    Position = UDim2New(0, 0, 0, HeaderH + SummaryH + 2),
+                    Size = UDim2New(1, 0, 0, Chart.Height),
+                    ClipsDescendants = true,
+                    ZIndex = 2,
+                    BackgroundColor3 = FromRGB(31, 30, 41)
+                })  Items["Plot"]:AddToTheme({BackgroundColor3 = "Element"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 6)
+                })
+
+                Items["PlotStroke"] = Instances:Create("UIStroke", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.2,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                })  Items["PlotStroke"]:AddToTheme({Color = "Outline"})
+
+                for _, Fraction in {0.25, 0.5, 0.75} do
+                    local Grid = Instances:Create("Frame", {
+                        Parent = Items["Plot"].Instance,
+                        Name = "\0",
+                        Position = UDim2New(0, 0, Fraction, 0),
+                        Size = UDim2New(1, 0, 0, 1),
+                        BackgroundTransparency = 0.6,
+                        ZIndex = 2,
+                        BackgroundColor3 = FromRGB(46, 45, 60)
+                    })  Grid:AddToTheme({BackgroundColor3 = "Outline"})
+                end
+
+                Items["Canvas"] = Instances:Create("Frame", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 1, 0),
+                    ZIndex = 3,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                Items["Empty"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.45,
+                    TextWrapped = true,
+                    Size = UDim2New(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Visible = false,
+                    ZIndex = 4,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Empty"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["High"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.4,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Position = UDim2New(0, 6, 0, 2),
+                    Size = UDim2New(0.5, -6, 0, 14),
+                    BackgroundTransparency = 1,
+                    ZIndex = 4,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["High"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["Low"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.4,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    AnchorPoint = Vector2New(0, 1),
+                    Position = UDim2New(0, 6, 1, -2),
+                    Size = UDim2New(0.5, -6, 0, 14),
+                    BackgroundTransparency = 1,
+                    ZIndex = 4,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Low"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["EndDot"] = Instances:Create("Frame", {
+                    Parent = Items["Canvas"].Instance,
+                    Name = "\0",
+                    AnchorPoint = Vector2New(0.5, 0.5),
+                    Size = UDim2New(0, 7, 0, 7),
+                    Visible = false,
+                    ZIndex = 6,
+                    BackgroundColor3 = Up
+                })
+
+                Instances:Create("UICorner", {
+                    Parent = Items["EndDot"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(1, 0)
+                })
+
+                Items["VLine"] = Instances:Create("Frame", {
+                    Parent = Items["Canvas"].Instance,
+                    Name = "\0",
+                    AnchorPoint = Vector2New(0.5, 0),
+                    Size = UDim2New(0, 1, 1, 0),
+                    BackgroundTransparency = 0.6,
+                    Visible = false,
+                    ZIndex = 5,
+                    BackgroundColor3 = FromRGB(240, 240, 240)
+                })  Items["VLine"]:AddToTheme({BackgroundColor3 = "Text"})
+
+                Items["HoverDot"] = Instances:Create("Frame", {
+                    Parent = Items["Canvas"].Instance,
+                    Name = "\0",
+                    AnchorPoint = Vector2New(0.5, 0.5),
+                    Size = UDim2New(0, 9, 0, 9),
+                    Visible = false,
+                    ZIndex = 7,
+                    BackgroundColor3 = Up
+                })
+
+                Instances:Create("UICorner", {
+                    Parent = Items["HoverDot"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(1, 0)
+                })
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["HoverDot"].Instance,
+                    Name = "\0",
+                    Thickness = 2,
+                    Color = FromRGB(15, 15, 20)
+                })
+
+                Items["Tooltip"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    RichText = true,
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    AutomaticSize = Enum.AutomaticSize.XY,
+                    Size = UDim2New(0, 0, 0, 0),
+                    Visible = false,
+                    ZIndex = 9,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(9, 9, 13)
+                })  Items["Tooltip"]:AddToTheme({TextColor3 = "Text", BackgroundColor3 = "Background 2"})
+
+                Instances:Create("UIPadding", {
+                    Parent = Items["Tooltip"].Instance,
+                    Name = "\0",
+                    PaddingTop = UDimNew(0, 5),
+                    PaddingBottom = UDimNew(0, 5),
+                    PaddingLeft = UDimNew(0, 7),
+                    PaddingRight = UDimNew(0, 7)
+                })
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Tooltip"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 6)
+                })
+
+                Items["TooltipStroke"] = Instances:Create("UIStroke", {
+                    Parent = Items["Tooltip"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                })  Items["TooltipStroke"]:AddToTheme({Color = "Outline"})
+
+                -- ловит мышь / палец над графиком
+                Items["Hit"] = Instances:Create("Frame", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 1, 0),
+                    ZIndex = 10,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                -- подписи по краям: время начала и конца диапазона
+                local AxisY = HeaderH + SummaryH + Chart.Height + 4
+
+                Items["AxisLeft"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.45,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Position = UDim2New(0, 0, 0, AxisY),
+                    Size = UDim2New(0.5, 0, 0, AxisH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["AxisLeft"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["AxisRight"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.45,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    AnchorPoint = Vector2New(1, 0),
+                    Position = UDim2New(1, 0, 0, AxisY),
+                    Size = UDim2New(0.5, 0, 0, AxisH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["AxisRight"]:AddToTheme({TextColor3 = "Text"})
+            end
+
+            local function HideHover()
+                Items["VLine"].Instance.Visible = false
+                Items["HoverDot"].Instance.Visible = false
+                Items["Tooltip"].Instance.Visible = false
+            end
+
+            local function PoolItem(Pool, Index, Parent, ZIndex)
+                local Item = Pool[Index]
+
+                if not Item then
+                    Item = InstanceNew("Frame")
+                    Item.Name = "\0"
+                    Item.BorderSizePixel = 0
+                    Item.ZIndex = ZIndex
+                    Item.Parent = Parent
+                    Pool[Index] = Item
+                end
+
+                Item.Visible = true
+                return Item
+            end
+
+            local function HidePool(Pool, From)
+                for Index = From, #Pool do
+                    Pool[Index].Visible = false
+                end
+            end
+
+            local function UpdateRangeButtons()
+                for Name, Button in Items["RangeButtons"] do
+                    if Name == Chart.Range then
+                        Button:ChangeItemTheme({BackgroundColor3 = "Accent", TextColor3 = "Text"})
+                    else
+                        Button:ChangeItemTheme({BackgroundColor3 = "Element", TextColor3 = "Text"})
+                    end
+
+                    Button.Instance.TextTransparency = Name == Chart.Range and 0 or 0.35
+                end
+            end
+
+            local function ShowEmpty(Text)
+                View = nil
+                Items["Empty"].Instance.Text = Text
+                Items["Empty"].Instance.Visible = true
+                Items["High"].Instance.Text = ""
+                Items["Low"].Instance.Text = ""
+                Items["Summary"].Instance.Text = ""
+                Items["AxisLeft"].Instance.Text = ""
+                Items["AxisRight"].Instance.Text = ""
+                Items["EndDot"].Instance.Visible = false
+                HidePool(SegPool, 1)
+                HidePool(ColPool, 1)
+                HideHover()
+            end
+
+            local function Render()
+                RenderQueued = false
+
+                local Plot = Items["Plot"].Instance
+                local W, H = Plot.AbsoluteSize.X, Plot.AbsoluteSize.Y
+
+                if W < 20 or H < 20 then
+                    return
+                end
+
+                -- диапазон считается от текущего времени, а не от последней точки
+                local Limit = RangeSeconds()
+                local FromT = Limit > 0 and (os.time() - Limit) or -math.huge
+                local List = { }
+
+                for _, Point in Chart.Points do
+                    if Point.t >= FromT then
+                        List[#List + 1] = Point
+                    end
+                end
+
+                if #List < 2 then
+                    ShowEmpty(#Chart.Points < 2 and "No data yet" or "Not enough data for this range")
+                    return
+                end
+
+                Items["Empty"].Instance.Visible = false
+
+                local First, Last = List[1], List[#List]
+                local Delta = Last.v - First.v
+                local Color = Chart.Color or (Delta > 0 and Up or Delta < 0 and Down or Library.Theme.Accent)
+
+                local Min, Max = math.huge, -math.huge
+
+                for _, Point in List do
+                    if Point.v < Min then Min = Point.v end
+                    if Point.v > Max then Max = Point.v end
+                end
+
+                local T0 = First.t
+                local T1 = Last.t > T0 and Last.t or T0 + 1
+                local Flat = Max == Min
+                local Span = Flat and 1 or (Max - Min)
+                local PadTop, PadBottom = 18, 18
+
+                local function X(T)
+                    return (T - T0) / (T1 - T0) * W
+                end
+
+                local function Y(V)
+                    if Flat then
+                        return H / 2
+                    end
+
+                    return H - PadBottom - (V - Min) / Span * (H - PadTop - PadBottom)
+                end
+
+                -- прореживание: в каждом "ведре" времени остаются минимум и максимум, поэтому пики не теряются
+                local Buckets = MathClamp(MathFloor(W / 6), 20, 120)
+                local Pts = { }
+
+                if #List <= Buckets * 2 then
+                    Pts = List
+                else
+                    local Current, MinP, MaxP = nil, nil, nil
+
+                    local function Flush()
+                        if not MinP then
+                            return
+                        end
+
+                        if MinP == MaxP then
+                            Pts[#Pts + 1] = MinP
+                        elseif MinP.t <= MaxP.t then
+                            Pts[#Pts + 1] = MinP
+                            Pts[#Pts + 1] = MaxP
+                        else
+                            Pts[#Pts + 1] = MaxP
+                            Pts[#Pts + 1] = MinP
+                        end
+
+                        MinP, MaxP = nil, nil
+                    end
+
+                    for _, Point in List do
+                        local Bucket = MathClamp(MathFloor((Point.t - T0) / (T1 - T0) * Buckets), 0, Buckets - 1)
+
+                        if Bucket ~= Current then
+                            Flush()
+                            Current = Bucket
+                        end
+
+                        if not MinP or Point.v < MinP.v then MinP = Point end
+                        if not MaxP or Point.v > MaxP.v then MaxP = Point end
+                    end
+
+                    Flush()
+
+                    if Pts[1] ~= First then
+                        TableInsert(Pts, 1, First)
+                    end
+
+                    if Pts[#Pts] ~= Last then
+                        Pts[#Pts + 1] = Last
+                    end
+                end
+
+                local Xs, Ys = { }, { }
+
+                for Index, Point in Pts do
+                    Xs[Index] = X(Point.t)
+                    Ys[Index] = Y(Point.v)
+                end
+
+                local Canvas = Items["Canvas"].Instance
+
+                -- заливка под линией: тонкие колонки с интерполяцией по линии
+                local Columns = math.ceil(W / ColumnW)
+                local Seg = 1
+
+                for Column = 1, Columns do
+                    local Left = (Column - 1) * ColumnW
+                    local Mid = Left + ColumnW / 2
+
+                    while Seg < #Pts - 1 and Xs[Seg + 1] < Mid do
+                        Seg += 1
+                    end
+
+                    local X1, X2, Y1, Y2 = Xs[Seg], Xs[Seg + 1], Ys[Seg], Ys[Seg + 1]
+                    local Alpha = X2 > X1 and MathClamp((Mid - X1) / (X2 - X1), 0, 1) or 0
+                    local Top = Y1 + (Y2 - Y1) * Alpha
+
+                    local Col = PoolItem(ColPool, Column, Canvas, 3)
+                    Col.BackgroundColor3 = Color
+                    Col.BackgroundTransparency = 0.86
+                    Col.Position = UDim2FromOffset(Left, Top)
+                    Col.Size = UDim2FromOffset(ColumnW, math.max(H - Top, 0))
+                end
+
+                HidePool(ColPool, Columns + 1)
+
+                -- линия: повёрнутые прямоугольники между соседними точками
+                for Index = 1, #Pts - 1 do
+                    local X1, Y1, X2, Y2 = Xs[Index], Ys[Index], Xs[Index + 1], Ys[Index + 1]
+                    local DX, DY = X2 - X1, Y2 - Y1
+
+                    local Line = PoolItem(SegPool, Index, Canvas, 4)
+                    Line.BackgroundColor3 = Color
+                    Line.AnchorPoint = Vector2New(0.5, 0.5)
+                    Line.Size = UDim2FromOffset(math.sqrt(DX * DX + DY * DY) + 1, Thickness)
+                    Line.Position = UDim2FromOffset((X1 + X2) / 2, (Y1 + Y2) / 2)
+                    Line.Rotation = math.deg(math.atan2(DY, DX))
+                end
+
+                HidePool(SegPool, #Pts)
+
+                Items["EndDot"].Instance.BackgroundColor3 = Color
+                Items["EndDot"].Instance.Position = UDim2FromOffset(Xs[#Pts], Ys[#Pts])
+                Items["EndDot"].Instance.Visible = true
+
+                -- тексты
+                local Long = (T1 - T0) > 2 * 86400
+
+                Items["Summary"].Instance.Text = StringFormat(
+                    "<b>%s</b>   %s",
+                    FormatNumber(Last.v),
+                    Library:ToRich((Delta > 0 and "▲ " or Delta < 0 and "▼ " or "") .. FormatDelta(Delta), Color)
+                )
+                Items["High"].Instance.Text = "High " .. FormatNumber(Max)
+                Items["Low"].Instance.Text = "Low " .. FormatNumber(Min)
+                Items["AxisLeft"].Instance.Text = FormatTime(T0, Long)
+                Items["AxisRight"].Instance.Text = FormatTime(T1, Long)
+
+                View = { List = List, T0 = T0, T1 = T1, W = W, H = H, X = X, Y = Y, First = First, Color = Color, Long = Long }
+                HideHover()
+            end
+
+            local function QueueRender()
+                if RenderQueued then
+                    return
+                end
+
+                RenderQueued = true
+                task.defer(Render)
+            end
+
+            local function Inspect(ScreenX)
+                if not View then
+                    return
+                end
+
+                local Plot = Items["Plot"].Instance
+                local Alpha = MathClamp((ScreenX - Plot.AbsolutePosition.X) / math.max(Plot.AbsoluteSize.X, 1), 0, 1)
+                local Target = View.T0 + Alpha * (View.T1 - View.T0)
+
+                -- ближайшая точка (бинарный поиск по времени)
+                local List = View.List
+                local Low, High = 1, #List
+
+                while Low < High do
+                    local Mid = MathFloor((Low + High) / 2)
+
+                    if List[Mid].t < Target then
+                        Low = Mid + 1
+                    else
+                        High = Mid
+                    end
+                end
+
+                local Best = List[Low]
+
+                if Low > 1 and MathAbs(List[Low - 1].t - Target) < MathAbs(Best.t - Target) then
+                    Best = List[Low - 1]
+                end
+
+                local PX, PY = View.X(Best.t), View.Y(Best.v)
+                local Change = Best.v - View.First.v
+
+                local DeltaColor = Change > 0 and Up or Change < 0 and Down or FromRGB(160, 160, 170)
+
+                Items["VLine"].Instance.Position = UDim2FromOffset(PX, 0)
+                Items["VLine"].Instance.Visible = true
+
+                Items["HoverDot"].Instance.BackgroundColor3 = View.Color
+                Items["HoverDot"].Instance.Position = UDim2FromOffset(PX, PY)
+                Items["HoverDot"].Instance.Visible = true
+
+                local Tip = Items["Tooltip"].Instance
+                Tip.Text = StringFormat(
+                    "<b>%s</b>\n%s\n%s",
+                    FormatNumber(Best.v),
+                    os.date("%d.%m.%Y %H:%M", Best.t),
+                    Library:ToRich(FormatDelta(Change) .. " from start", DeltaColor)
+                )
+
+                local FractionX = PX / View.W
+                local AnchorX = FractionX < 0.3 and 0 or FractionX > 0.7 and 1 or 0.5
+                local Below = PY < View.H * 0.5
+
+                Tip.AnchorPoint = Vector2New(AnchorX, Below and 0 or 1)
+                Tip.Position = UDim2FromOffset(MathClamp(PX, 6, View.W - 6), Below and PY + 12 or PY - 12)
+                Tip.Visible = true
+            end
+
+            -- мышь
+            Library:Connect(Items["Hit"].Instance.MouseMoved, function(X)
+                Inspect(X)
+            end)
+
+            Library:Connect(Items["Hit"].Instance.MouseLeave, function()
+                HideHover()
+            end)
+
+            -- палец: тап или горизонтальный свайп; вертикальный свайп оставляем прокрутке страницы
+            Items["Hit"]:Connect("InputBegan", function(Input)
+                if Input.UserInputType ~= Enum.UserInputType.Touch then
+                    return
+                end
+
+                local StartPosition = Input.Position
+                local Armed = false
+                local Moved = false
+                local Changed
+
+                Changed = Input.Changed:Connect(function()
+                    if Input.UserInputState == Enum.UserInputState.Change then
+                        local Delta = Input.Position - StartPosition
+
+                        if MathAbs(Delta.X) > 6 or MathAbs(Delta.Y) > 6 then
+                            Moved = true
+                        end
+
+                        if not Armed and MathAbs(Delta.X) > 6 and MathAbs(Delta.X) > MathAbs(Delta.Y) then
+                            Armed = true
+                        end
+
+                        if Armed then
+                            Inspect(Input.Position.X)
+                        end
+                    elseif Input.UserInputState == Enum.UserInputState.End then
+                        if Changed then
+                            Changed:Disconnect()
+                            Changed = nil
+                        end
+
+                        if not Armed and not Moved then
+                            Inspect(Input.Position.X)
+                        end
+
+                        TouchToken += 1
+                        local Token = TouchToken
+
+                        task.delay(2.5, function()
+                            if Token == TouchToken then
+                                HideHover()
+                            end
+                        end)
+                    end
+                end)
+            end)
+
+            -- кнопки диапазонов
+            for Name, Button in Items["RangeButtons"] do
+                Library:TapConnect(Button, function()
+                    Chart:SetRange(Name)
+                end)
+            end
+
+            Library:Connect(Items["Plot"].Instance:GetPropertyChangedSignal("AbsoluteSize"), QueueRender)
+
+            function Chart:SetRange(Name)
+                local Found = false
+
+                for _, Entry in Chart.Ranges do
+                    if Entry[1] == Name then
+                        Found = true
+                        break
+                    end
+                end
+
+                if not Found then
+                    return
+                end
+
+                Chart.Range = Name
+                Library.Flags[Chart.Flag] = Name
+
+                UpdateRangeButtons()
+                Render()
+
+                if Chart.Callback then
+                    Library:SafeCall(Chart.Callback, Name)
+                end
+            end
+
+            local function Normalize(List)
+                local Result = { }
+
+                for _, Entry in List or { } do
+                    local T = Entry.t or Entry.T or Entry[1]
+                    local V = Entry.v or Entry.V or Entry[2]
+
+                    if type(Entry) == "table" and tonumber(T) and tonumber(V) then
+                        Result[#Result + 1] = { t = tonumber(T), v = tonumber(V) }
+                    end
+                end
+
+                table.sort(Result, function(A, B)
+                    return A.t < B.t
+                end)
+
+                return Result
+            end
+
+            function Chart:SetData(List)
+                Chart.Points = Normalize(List)
+
+                while #Chart.Points > Chart.MaxStored do
+                    TableRemove(Chart.Points, 1)
+                end
+
+                QueueRender()
+            end
+
+            function Chart:AddPoint(Value, T)
+                Value = tonumber(Value)
+
+                if not Value then
+                    return
+                end
+
+                T = tonumber(T) or os.time()
+
+                local Points = Chart.Points
+                Points[#Points + 1] = { t = T, v = Value }
+
+                if #Points > 1 and Points[#Points - 1].t > T then
+                    table.sort(Points, function(A, B)
+                        return A.t < B.t
+                    end)
+                end
+
+                if #Points > Chart.MaxStored then
+                    TableRemove(Points, 1)
+                end
+
+                QueueRender()
+            end
+
+            function Chart:GetData()
+                return TableClone(Chart.Points)
+            end
+
+            function Chart:Clear()
+                Chart.Points = { }
+                QueueRender()
+            end
+
+            function Chart:Refresh()
+                QueueRender()
+            end
+
+            function Chart:SetVisibility(Bool)
+                Items["Chart"].Instance.Visible = Bool
+            end
+
+            function Chart:RefreshPosition(Bool)
+            end
+
+            if Data.Points or Data.points or Data.Data then
+                Chart.Points = Normalize(Data.Points or Data.points or Data.Data)
+            end
+
+            Library.Flags[Chart.Flag] = Chart.Range
+
+            Library.SetFlags[Chart.Flag] = function(Value)
+                Chart:SetRange(Value)
+            end
+
+            UpdateRangeButtons()
+            QueueRender()
+
+            Chart.Items = Items
+            Chart.Section.Elements[#Chart.Section.Elements + 1] = Chart
+            return Chart
         end
 
         Library.Sections.Keybind = function(self, Data)
