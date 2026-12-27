@@ -7373,15 +7373,46 @@ end
                     CornerRadius = UDimNew(0, 5)
                 })
                 
+                Items["Search"] = Instances:Create("TextBox", {
+                    Parent = Items["OptionHolder"].Instance,
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    Text = "",
+                    PlaceholderText = "Search..",
+                    PlaceholderColor3 = FromRGB(185, 185, 185),
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextSize = Library.TextSize.Normal,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ClearTextOnFocus = false,
+                    ClipsDescendants = true,
+                    Position = UDim2New(0, 8, 0, 8),
+                    Size = UDim2New(1, -16, 0, 26),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = FromRGB(27, 26, 29)
+                })  Items["Search"]:AddToTheme({TextColor3 = "Text", BackgroundColor3 = "Element"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Search"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 6)
+                })
+
+                Instances:Create("UIPadding", {
+                    Parent = Items["Search"].Instance,
+                    Name = "\0",
+                    PaddingLeft = UDimNew(0, 8),
+                    PaddingRight = UDimNew(0, 8)
+                })
+
                 Items["Holder"] = Instances:Create("ScrollingFrame", {
                     Parent = Items["OptionHolder"].Instance,
                     Name = "\0",
                     Active = true,
                     AutomaticCanvasSize = Enum.AutomaticSize.Y,
                     ScrollBarThickness = IsMobile and 5 or 3,
-                    Size = UDim2New(1, -16, 1, -16),
+                    Size = UDim2New(1, -16, 1, -50), -- место под поиск
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 8, 0, 8),
+                    Position = UDim2New(0, 8, 0, 42),
                     BackgroundColor3 = FromRGB(255, 255, 255),
                     BorderColor3 = FromRGB(0, 0, 0),
                     BorderSizePixel = 0,
@@ -7398,9 +7429,6 @@ end
 
             --ropdown.Section.Items["Fade"].Instance.Size = UDim2New(1, 0, 0, Dropdown.Section.Items["Content"].Instance.AbsoluteSize.X - 180)
 
-            Items["Text"].Instance.Position = UDim2New(0, 30, 0.5, 0)
-            Items["RealDropdown"].Instance.Position = UDim2New(1, 30, 0, 0)
-
             function Dropdown:Get()
                 return Dropdown.Value
             end
@@ -7410,13 +7438,9 @@ end
             end
 
             function Dropdown:RefreshPosition(Bool)
-                if Bool then
-                    Items["Text"]:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                    Items["RealDropdown"]:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(1, 0, 0, 0)})
-                else
-                    Items["Text"].Instance.Position = UDim2New(0, 30, 0.5, 0)
-                    Items["RealDropdown"].Instance.Position = UDim2New(1, 30, 0, 0)
-                end
+                -- без сдвига: иначе поздно созданные списки оставались уехавшими вправо
+                Items["Text"].Instance.Position = UDim2New(0, 0, 0.5, 0)
+                Items["RealDropdown"].Instance.Position = UDim2New(1, 0, 0, 0)
             end
 
             Items["RealDropdown"]:OnHover(function()
@@ -7455,20 +7479,11 @@ end
                     Items["ArrowIcon"]:Tween(nil, {Rotation = 180, ImageColor3 = FromRGB(255, 255, 255)})
                     Items["Gradient"].Instance.Enabled = true
                     
-                    Library:Thread(function()
-                        for Index, Value in Dropdown.OptionsWithIndexes do 
-                            task.spawn(function()
-                                Value:RefreshPosition(true)
-                            end)
-                            task.wait(0.05)
-                        end
-                    end)
-                    
                     RenderStepped = RunService.RenderStepped:Connect(function()
                         local S = Library:SyncPopupScale(Items["OptionHolder"].Instance)
                         Items["OptionHolder"].Instance.Position = UDim2New(0, Items["RealDropdown"].Instance.AbsolutePosition.X, 0, Items["RealDropdown"].Instance.AbsolutePosition.Y + Items["RealDropdown"].Instance.AbsoluteSize.Y + 5 * S)
                         -- AbsoluteSize уже умножен на масштаб, а UIScale умножит ещё раз - делим
-                        Items["OptionHolder"].Instance.Size = UDim2New(0, Items["RealDropdown"].Instance.AbsoluteSize.X / S, 0, Dropdown.OptionHolderSize)
+                        Items["OptionHolder"].Instance.Size = UDim2New(0, Items["RealDropdown"].Instance.AbsoluteSize.X / S, 0, Dropdown.OptionHolderSize + 34)
                     end)
 
                     for Index, Value in Library.OpenFrames do 
@@ -7479,13 +7494,8 @@ end
 
                     Library.OpenFrames[Dropdown] = Dropdown 
                 else
-                    if not Dropdown.IsOpen then
-                        for Index, Value in Dropdown.OptionsWithIndexes do 
-                            task.spawn(function()
-                                Value:RefreshPosition(false)
-                            end)
-                        end
-                    end
+                    Items["Search"].Instance:ReleaseFocus()
+                    Items["Search"].Instance.Text = "" -- при следующем открытии снова весь список
 
                     if Library.OpenFrames[Dropdown] then 
                         Library.OpenFrames[Dropdown] = nil
@@ -7589,6 +7599,18 @@ end
                 end
             end
 
+            local function matches(Name)
+                local Query = string.lower(Items["Search"].Instance.Text)
+                return Query == "" or string.find(string.lower(tostring(Name)), Query, 1, true) ~= nil
+            end
+
+            Library:Connect(Items["Search"].Instance:GetPropertyChangedSignal("Text"), function()
+                for Name, Data in Dropdown.Options do
+                    Data.Button.Instance.Visible = matches(Name)
+                end
+                Items["Holder"].Instance.CanvasPosition = Vector2New(0, 0)
+            end)
+
             function Dropdown:Add(Option)
                 local OptionButton = Instances:Create("TextButton", {
                     Parent = Items["Holder"].Instance,
@@ -7668,46 +7690,9 @@ end
                     end
                 end
 
-                function OptionData:RefreshPosition(Bool)
-                    if Bool then 
-                        if OptionData.Selected then
-                            OptionAccent:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 15, 0.5, 0)})
-                        else
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                        end
-                    else
-                        if OptionData.Selected then
-                            OptionAccent.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                            OptionText.Instance.Position = UDim2New(0, 45, 0.5, 0)
-                        else
-                            OptionText.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                        end
-                    end
-
-                    --if Bool then
-                        --OptionAccent:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                    --else
-                        --OptionAccent.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                    --end
-                    
-                    --[[
-                    if Bool then 
-                        if OptionData.Selected then 
-                            OptionAccent:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 15, 0.5, 0)})
-                        else
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                        end
-                    else
-                        if OptionData.Selected then
-                            OptionAccent.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                            OptionText.Instance.Position = UDim2New(0, 45, 0.5, 0)
-                        else
-                            OptionText.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                        end
-                    end
-                    --]]
+                function OptionData:RefreshPosition()
+                    OptionAccent.Instance.Position = UDim2New(0, 0, 0.5, 0)
+                    OptionText.Instance.Position = UDim2New(0, OptionData.Selected and 15 or 0, 0.5, 0)
                 end
 
                 function OptionData:Set()
@@ -7766,7 +7751,17 @@ end
 
                 Dropdown.Options[OptionData.Name] = OptionData
                 Dropdown.OptionsWithIndexes[#Dropdown.OptionsWithIndexes+1] = OptionData
-                OptionData:RefreshPosition(false)
+                OptionData:RefreshPosition()
+                OptionButton.Instance.Visible = matches(Option)
+
+                -- список обновили, пока он открыт: новый пункт не должен оказаться под фоном
+                if Dropdown.IsOpen then
+                    local Z = Dropdown.Section.IsSettings and 8 or 3
+                    OptionButton.Instance.ZIndex = Z
+                    for _, Child in OptionButton.Instance:GetDescendants() do
+                        if Child:IsA("GuiObject") then Child.ZIndex = Z end
+                    end
+                end
 
                 return OptionData
             end
