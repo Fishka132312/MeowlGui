@@ -56,9 +56,7 @@ local Library do ----132
     local IsMobile = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 local ViewportSize = Camera.ViewportSize
 local IsSmallScreen = ViewportSize.X < 900 or ViewportSize.Y < 500
--- глобальный масштаб UI, дальше всё пляшет от него
 local UIScaleFactor = IsMobile and math.clamp(ViewportSize.X / 1280, 0.55, 0.95) or 1
--- минимальный тач-таргет: на телефоне палец требует >= 40px
 local function Touch(Mobile, PC)
     return IsMobile and Mobile or PC
 end
@@ -525,6 +523,21 @@ end
         end
     end
 
+    -- Start Hidden is stored in its own file: it must be known before the window and configs are loaded
+    local StartHiddenPath = Library.Folders.Directory .. "/starthidden.txt"
+    Library.StartHidden = isfile(StartHiddenPath)
+
+    Library.SetStartHidden = function(self, Value)
+        Library.StartHidden = Value and true or false
+        pcall(function()
+            if Library.StartHidden then
+                writefile(StartHiddenPath, "1")
+            elseif isfile(StartHiddenPath) then
+                delfile(StartHiddenPath)
+            end
+        end)
+    end
+
     -- Tweening
     local Tween = { } do
         Tween.__index = Tween
@@ -538,7 +551,6 @@ end
             end)
 
             if not Ok then
-                -- запасной вариант: ставим значения сразу, без анимации
                 local Done = InstanceNew("BindableEvent")
 
                 for Property, Value in Goal do
@@ -630,7 +642,7 @@ end
 
             NewTween.Tween.Completed:Once(function()
                 if States[Property] ~= Token then
-                    return -- этот фейд уже перебит новым, ничего не трогаем
+                    return -- a newer fade replaced this one
                 end
 
                 if not Visibility then 
@@ -870,9 +882,8 @@ end
             
             local EdgeThickness = HasTouch and 16 or 6
             local CornerSize = HasTouch and 38 or 16
-            -- на тач-устройствах боковые грани начинаются под шапкой: шапка = зона перетаскивания
             local HeaderHeight = HasTouch and 58 or 0
-            local TabsWidth = 225 -- LeftTabs торчит влево от MainFrame
+            local TabsWidth = 225
 
             local MenuScale = function()
                 local Value = Library.GetMenuScale and Library.GetMenuScale() or 1
@@ -912,12 +923,10 @@ end
                 {Button = MakeEdge(UDim2New(0, 0, 1, -EdgeThickness), UDim2New(1, 0, 0, EdgeThickness)), Side = "B"},
             }
 
-            -- верхняя грань только на ПК: на телефоне верх = зона перетаскивания окна
             if not HasTouch then
                 TableInsert(Edges, {Button = MakeEdge(UDim2New(0, 0, 0, 0), UDim2New(1, 0, 0, EdgeThickness)), Side = "T"})
             end
 
-            -- угловая ручка (правый нижний угол): диагональный ресайз, удобно пальцем
             local Corner = MakeEdge(UDim2New(1, -CornerSize, 1, -CornerSize), UDim2New(0, CornerSize, 0, CornerSize), 100000)
             TableInsert(Edges, {Button = Corner, Side = "RB"})
 
@@ -992,7 +1001,6 @@ end
                 end
             end)
 
-            -- вписываем окно в экран (поворот телефона, смена UI Scale)
             local Fit = function(ScaleOverride)
                 if not Gui or not Gui.Parent then 
                     return 
@@ -1004,7 +1012,7 @@ end
                 local w = MathClamp(Gui.Size.X.Offset, Minimum.X, MaxW)
                 local h = MathClamp(Gui.Size.Y.Offset, Minimum.Y, MaxH)
 
-                -- позиция в offset-координатах (после SetCenter якорь 0,0)
+                -- offset coordinates (anchor is 0,0 after SetCenter)
                 if Gui.Position.X.Scale == 0 and Gui.Position.Y.Scale == 0 then
                     local MinX = TabsWidth * S + 4
                     local x = MathClamp(Gui.Position.X.Offset, MinX, math.max(MinX, Area.X - w * S - 4))
@@ -1029,7 +1037,6 @@ end
                 local S = MenuScale()
                 local MaxW, MaxH = Limits(S)
 
-                -- размер окна задаётся в "масштабированных" единицах, а палец двигается в экранных
                 local dx = (Pointer.X - StartPointer.X)
                 local dy = (Pointer.Y - StartPointer.Y)
             
@@ -1050,7 +1057,7 @@ end
                     h = MathClamp(StartSize.Y + dy / S, Minimum.Y, MaxH)
                 end
 
-                -- без твина: окно строго за пальцем/курсором
+                -- no tween: the window follows the cursor exactly
                 Gui.Position = UDim2FromOffset(x, y)
                 Gui.Size = UDim2FromOffset(w, h)
             end)
@@ -1077,7 +1084,7 @@ end
     local CustomFont = { } do
         function CustomFont:New(Name, Weight, Style, Data)
             if not (isfile and writefile and getcustomasset) then
-                warn("[Library] Кастомные шрифты недоступны: нет файлового API")
+                warn("[Library] Custom fonts unavailable: no file API")
                 return nil
             end
 
@@ -1123,16 +1130,16 @@ end
             ["ExtraBold"] = ExtraBold
         }
 
-        Library.Font = SemiBold      -- заголовки, названия табов, Title
-Library.FontRegular = Regular -- значения, описания, подписи слайдеров
-Library.FontLight = Light     -- SubTitle, hint-текст
-Library.FontBold = Bold       -- заголовки секций
-Library.FontHeavy = ExtraBold -- крупные заголовки карточек
+        Library.Font = SemiBold
+Library.FontRegular = Regular
+Library.FontLight = Light
+Library.FontBold = Bold
+Library.FontHeavy = ExtraBold
     end
 
     -- ==================== SINGLE INSTANCE ====================
 do
-    -- 1) корректно выгружаем прошлую копию, если она жива
+    -- unload the previous copy if it is alive
     local Old = getgenv and getgenv().Library
 
     if type(Old) == "table" and Old ~= Library and Old.Unload then
@@ -1141,7 +1148,7 @@ do
         end)
     end
 
-    -- 2) добиваем осиротевшие ScreenGui, если прошлая копия умерла с ошибкой
+    -- destroy orphaned ScreenGuis of a copy that died with an error
     pcall(function()
         for _, Object in pairs(gethui():GetChildren()) do
             if Object:IsA("ScreenGui") and Object:GetAttribute("MeowlLibrary") then
@@ -1171,7 +1178,6 @@ Library.UnusedHolder = Instances:Create("ScreenGui", {
     ResetOnSpawn = false
 })
 
--- метка, чтобы следующий запуск нашёл эти холдеры даже без getgenv
 Library.Holder.Instance:SetAttribute("MeowlLibrary", true)
 Library.UnusedHolder.Instance:SetAttribute("MeowlLibrary", true)
 
@@ -1253,7 +1259,6 @@ Library.UnusedHolder.Instance:SetAttribute("MeowlLibrary", true)
     end
 
     Library.GetImage = function(self, Image)
-        -- self.Images в библиотеке не создаётся -> вызов этой функции гарантированно падал
         local Images = self.Images
 
         if not Images then
@@ -1299,7 +1304,7 @@ Library.DownloadImage = function(self, Url)
     end
 
     if not (isfile and writefile and getcustomasset) then
-        warn("[Library] Исполнитель не умеет getcustomasset")
+        warn("[Library] Executor has no getcustomasset")
         return nil
     end
 
@@ -1314,19 +1319,19 @@ Library.DownloadImage = function(self, Url)
         end)
 
         if not Success or not Body or StringLen(Body) < 8 then
-            warn("[Library] Не скачалось: " .. tostring(Url))
+            warn("[Library] Download failed: " .. tostring(Url))
             return nil
         end
 
         if not pcall(writefile, Path, Body) then
-            warn("[Library] Не записалось: " .. Path)
+            warn("[Library] Write failed: " .. Path)
             return nil
         end
     end
 
     local Ok, Asset = pcall(getcustomasset, Path)
     if not Ok or not Asset then
-        warn("[Library] getcustomasset упал: " .. Path)
+        warn("[Library] getcustomasset failed: " .. Path)
         return nil
     end
 
@@ -1420,7 +1425,7 @@ end
         local Ok, Err = coroutine.resume(NewThread)
 
         if not Ok then
-            warn("[Library] Ошибка в потоке: " .. tostring(Err))
+            warn("[Library] Thread error: " .. tostring(Err))
         end
 
         TableInsert(self.Threads, NewThread)
@@ -1478,7 +1483,6 @@ end
         return StringFormat("flag_number_%s_%s", self.UnnamedFlags, HttpService:GenerateGUID(false))
     end
 
-    -- прозрачность по ключу темы фона (настраивается во вкладке UI)
     Library.ElementAlpha = { ["Section Background"] = 0, ["Element"] = 0 }
     Library.BaseAlpha = setmetatable({ }, { __mode = "k" })
 
@@ -1486,7 +1490,6 @@ end
         local Base = self.BaseAlpha[Item] or Item.BackgroundTransparency
         self.BaseAlpha[Item] = Base
 
-        -- полностью прозрачные элементы не трогаем
         if Base < 1 then
             Item.BackgroundTransparency = Base + (1 - Base) * self.ElementAlpha[Key]
         end
@@ -1512,7 +1515,6 @@ end
 
         for Property, Value in ThemeData.Properties do
             if type(Value) == "string" then
-                -- если ключа темы нет, присво����ние nil роняло весь Create
                 if self.Theme[Value] ~= nil then
                     Item[Property] = self.Theme[Value]
                 end
@@ -1559,7 +1561,7 @@ end
     end)
 
     if not DecodeOk or type(Decoded) ~= "table" then
-        warn("[Library] Не читается конфиг: " .. tostring(DecodeError))
+        warn("[Library] Cannot read config: " .. tostring(DecodeError))
         return false, DecodeError
     end
 
@@ -1582,8 +1584,7 @@ end
             end
         end
 
-        -- ДОБАВИТЬ: после того как все флаги восстановлены,
-        -- прогоняем "постобработчики" (например, пересоздание кастомного фона)
+        -- hooks run after all flags are restored
         for _, Hook in Library.PostLoadHooks do
             Library:SafeCall(Hook)
         end
@@ -1649,8 +1650,6 @@ end
         local ThemeData = self.ThemeMap[Item]
         ThemeData.Properties = Properties
 
-        -- строка `self.ThemeMap[Item] = self.ThemeMap[Item]` не делала ничего:
-        -- новые свойства не применялись до следующей смены темы
         for Property, Value in Properties do
             if type(Value) == "string" then
                 if self.Theme[Value] ~= nil then
@@ -1794,7 +1793,6 @@ end
 
         Library:Connect(Object.Instance.MouseMoved, function(X, Y)
             if Library.Tooltip and Library.Tooltip.Instance.Visible then
-                -- подсказка больше не уезжает за край экрана
                 local Viewport = Camera.ViewportSize
                 local TipSize = Library.Tooltip.Instance.AbsoluteSize
 
@@ -1938,7 +1936,6 @@ end
             Color = FromRGB(0,0,0),
             Parent = Camera
         })
-        -- Добавляем в список на удаление
         table.insert(self.ToClean, Part.Instance)
             
         local BlockMesh = Instances:Create("BlockMesh", {Parent = Part.Instance})
@@ -1952,7 +1949,6 @@ end
             NearIntensity = 1,
             Name = ""
         })
-        -- Добавляем в список на удаление
         table.insert(self.ToClean, DepthOfField.Instance)
 
         Library:Connect(RunService.RenderStepped, function()
@@ -3044,8 +3040,6 @@ end
         Library.Notification = function(self, Data)
             local Items = { } do 
 												Data = Data or { }  
-                -- поддержка Time/Name/Text: внутри самой библиотеки уведомления
-                -- вызывались как {Name = ..., Time = ...} и получали "Label" и 5 секунд
                 Data.Duration = tonumber(Data.Duration) or tonumber(Data.Time) or 5
                 Data.Title = Data.Title or Data.Name or "Notification"
                 Data.Description = Data.Description or Data.Text or ""
@@ -3289,21 +3283,18 @@ Instances:Create("UISizeConstraint", {
                 })
 
                                                 Items["BackgroundHolder"] = Instances:Create("Frame", {
-    Parent = Items["MainFrame"].Instance, -- теперь ЧАЙЛД MainFrame, а не сосед
+    Parent = Items["MainFrame"].Instance, -- child of MainFrame
     Name = "\0",
     AnchorPoint = Vector2New(0, 0),
     BackgroundTransparency = 1,
-    Position = UDim2New(0, -225, 0, 0),   -- сдвиг влево ровно на ширину LeftTabs
-    Size = UDim2New(1, 225, 1, 0),        -- ширина MainFrame + LeftTabs, растягивается сама
+    Position = UDim2New(0, -225, 0, 0),
+    Size = UDim2New(1, 225, 1, 0),
     ZIndex = 1,
     BorderSizePixel = 0,
     ClipsDescendants = true,                                                    
     BackgroundColor3 = FromRGB(0, 0, 0)
 })
--- RenderStepped-синхронизация больше не нужна: раз это child MainFrame,
--- позиция/размер следуют за родителем мгновенно, без полинга и задержек.
 
-                                                -- Скругление контейнера фона (совпадает с радиусом MainFrame)
 Instances:Create("UICorner", {
     Parent = Items["BackgroundHolder"].Instance,
     Name = "\0",
@@ -3346,7 +3337,6 @@ Instances:Create("UICorner", {
 
                 Library.WindowShadow = Items["Shadow"]
 
-                -- тонкая акцентная обводка по контуру окна
                 Instances:Create("UIStroke", {
                     Parent = Items["BackgroundHolder"].Instance,
                     Name = "\0",
@@ -3374,7 +3364,6 @@ Instances:Create("UICorner", {
 
                 Library.TargetScale = BaseScale() * Library.UIScaleMultiplier
 
-                -- текущий (в т.ч. посреди анимации) масштаб меню - для всплывающих окон
                 Library.GetMenuScale = function()
                     return Items["Scale"].Instance.Scale
                 end
@@ -3388,7 +3377,6 @@ Instances:Create("UICorner", {
                         {Scale = Library.TargetScale}
                     )
 
-                    -- окно могло перестать влезать в экран с новым масштабом
                     if Library.FitWindow then
                         Library.FitWindow(Library.TargetScale)
                     end
@@ -3422,7 +3410,7 @@ Items["MainFrame"].Instance.Size = UDim2New(0, DefW, 0, DefH)
     BorderColor3 = FromRGB(0, 0, 0),
     AnchorPoint = Vector2New(1, 0),
     BackgroundTransparency = 0.82,
-Position = UDim2New(0, -6, 0, 6),     -- отступ 6px справа и 6px сверху
+Position = UDim2New(0, -6, 0, 6),
 Size = UDim2New(0, 213, 1, -12),
     ZIndex = 2,
     BorderSizePixel = 0,
@@ -3454,8 +3442,8 @@ Size = UDim2New(0, 213, 1, -12),
                     local Area = GetScreenArea()
                     local S = Library.GetMenuScale and Library.GetMenuScale() or 1
                     local Abs = Gui.AbsoluteSize
-                    local TabsOut = 225 * S -- LeftTabs торчит слева от окна
-                    local Keep = 60         -- сколько пикселей окна обязано остаться на экране
+                    local TabsOut = 225 * S
+                    local Keep = 60
 
                     local TargetX = StartPosition.X.Offset + DragDelta.X
                     local TargetY = StartPosition.Y.Offset + DragDelta.Y
@@ -3464,7 +3452,6 @@ Size = UDim2New(0, 213, 1, -12),
                     TargetY = MathClamp(TargetY, 0, math.max(0, Area.Y - Keep))
 
                     if IsMobile then
-                        -- без твина: 1-в-1 за пальцем, никакого «резинового» ощущения
                         Gui.Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
                     else
                         local Target = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
@@ -3482,7 +3469,6 @@ Size = UDim2New(0, 213, 1, -12),
                         return
                     end
 
-                    -- свёрнутое (или ещё растворяющееся) окно не таскаем
                     if Window.Minimized then
                         return
                     end
@@ -3504,7 +3490,6 @@ Size = UDim2New(0, 213, 1, -12),
                     end)
                 end
 
-                -- тянуть "где угодно" можно только мышкой; палец сюда не допускается
                 local function BeginDragMouseOnly(Input)
                     if Input.UserInputType ~= Enum.UserInputType.MouseButton1 then
                         return
@@ -3521,7 +3506,7 @@ Size = UDim2New(0, 213, 1, -12),
                         BackgroundTransparency = 1,
                         BorderSizePixel = 0,
                         Position = UDim2New(0, 0, 0, 0),
-                        Size = UDim2New(1, -120, 0, 55), -- справа место под шестерёнку и крестик
+                        Size = UDim2New(1, -120, 0, 55),
                         ZIndex = 3
                     })
 
@@ -3541,8 +3526,6 @@ Size = UDim2New(0, 213, 1, -12),
                     end
                 end)
 
-                -- обрывает перетаскивание окна и доводит недоигранный твин до конца сразу,
-                -- чтобы окно не доезжало пару пикселей уже после сворачивания
                 function Window:StopDrag()
                     Dragging = false
                     DragInput = nil
@@ -3882,7 +3865,7 @@ end
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 }) 
-                                                Items["Logo"].Instance.ImageColor3 = Color3.fromRGB(255, 255, 255) -- белый, чтобы логотип был в оригинальных цветах
+                                                Items["Logo"].Instance.ImageColor3 = Color3.fromRGB(255, 255, 255)
 
                 
                 Items["Title"] = Instances:Create("TextLabel", {
@@ -3929,7 +3912,7 @@ end
     Size = UDim2New(1, -12, 1, -61),
     ZIndex = 2,
     BorderSizePixel = 0,
-    ClipsDescendants = true,               -- чтобы контент не вылезал за скругление
+    ClipsDescendants = true,
     BackgroundColor3 = FromRGB(27, 25, 29)
 })  Items["Content"]:AddToTheme({BackgroundColor3 = "Background 2"})
 Instances:Create("UICorner", {
@@ -4019,10 +4002,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                     CornerRadius = UDimNew(0, 14)
                 })
 
-                -- Единая функция управления прозрачностью фона.
-                -- Если есть кастомная картинка — трогает ТОЛЬКО её (Bg.ImageTransparency).
-                -- Если картинки нет — трогает подложку DefaultBackdrop.
-                -- MainFrame/LeftTabs сюда больше не входят — у них нет своего фона.
                 function Window:ApplyBackgroundTransparency(Value)
     local Bg = Items["BackgroundHolder"].Instance:FindFirstChild("CustomBackground")
     local Backdrop = Items["DefaultBackdrop"]
@@ -4030,9 +4009,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
     if Bg then
         Bg.ImageTransparency = Value
         if Backdrop then
-            -- Подложка фейдится вместе с картинкой,
-            -- иначе при высокой прозрачности будет видна
-            -- сплошная тёмная подложка вместо реального фона.
             Backdrop.Instance.BackgroundTransparency = Value
         end
     else
@@ -4067,7 +4043,6 @@ end
                 end})
 
                 -- ===================== MINIMIZE =====================
-                -- кнопка "-" слева от крестика сворачивает окно в маленькую панель с двумя кнопками
                 local function CreateBarButton(Parent, Position, Size, ZIndexValue, Kind, Callback)
                     local Button = Instances:Create("TextButton", {
                         Parent = Parent,
@@ -4171,8 +4146,8 @@ end
 
                 local BarButtonSize = IsMobile and 38 or 32
                 local BarPad = 6
-                local BarGripWidth = 128 -- место слева под логотип, название и перетаскивание
-                local BarGap = 8 -- такой же зазор между "-" и крестиком, как в самом окне (52 - 12 - 32)
+                local BarGripWidth = 128
+                local BarGap = 8
                 local BarWidth = BarGripWidth + BarPad * 2 + BarGap + BarButtonSize * 2
                 local BarHeight = BarPad * 2 + BarButtonSize
 
@@ -4190,7 +4165,6 @@ end
                         return MiniBar
                     end
 
-                    -- корень прозрачный: в нём тень, тело панели и кнопки
                     MiniBar = Instances:Create("Frame", {
                         Parent = Library.Holder.Instance,
                         Name = "\0",
@@ -4277,7 +4251,6 @@ end
                         ZIndex = 11
                     })  MiniTitle:AddToTheme({TextColor3 = "Text"})
 
-                    -- слева "-" (развернуть), справа крестик
                     CreateBarButton(MiniBar.Instance, UDim2New(1, -(BarPad + BarGap + BarButtonSize), 0, BarPad),
                         UDim2New(0, BarButtonSize, 0, BarButtonSize), 11, "Minimize", function()
                             Window:Restore()
@@ -4288,7 +4261,6 @@ end
                             Library:Unload()
                         end)
 
-                    -- панель можно перетаскивать за свободное место
                     MiniBar:Connect("InputBegan", function(Input)
                         if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
                             return
@@ -4327,7 +4299,6 @@ end
                     return MiniBar
                 end
 
-                -- плавно показать / спрятать мини-панель
                 local function FadeMiniBar(Show)
                     if not MiniBar then
                         return
@@ -4365,7 +4336,6 @@ end
                     end
 
                     if not Show then
-                        -- прячем ровно в момент конца фейда, иначе на кадр вернётся исходная прозрачность
                         local function Hide()
                             if Token == MiniFadeToken then
                                 Root.Visible = false
@@ -4394,7 +4364,6 @@ end
                     local S = Library:SyncPopupScale(Bar.Instance)
                     local Area = GetScreenArea()
 
-                    -- панель встаёт ровно туда, где был крестик, чтобы кнопки остались на месте
                     local X = Close.AbsolutePosition.X + Close.AbsoluteSize.X + BarPad * S
                     local Y = Close.AbsolutePosition.Y - BarPad * S
 
@@ -4415,7 +4384,7 @@ end
                     Window:SetOpen(false)
                     Window.SkipScale = false
 
-                    -- SetOpen мог отказать (идёт анимация) - откатываем
+                    -- SetOpen may refuse during an animation: roll back
                     if Window.IsOpen then
                         Window.Minimized = false
                         MiniShown = false
@@ -4434,8 +4403,6 @@ end
                         MiniShown = false
                         FadeMiniBar(false)
 
-                        -- окно ставим так, чтобы его крестик оказался ровно под крестиком панели
-                        -- (считаем по реальным координатам, а не по дельте - дельта копила ошибку)
                         local Bar = MiniBar.Instance
                         local Close = Items["CloseButton"].Instance
                         local Main = Items["MainFrame"].Instance
@@ -4454,7 +4421,7 @@ end
                         end
                     end
 
-                    -- SetOpen может отказать, пока идёт анимация - пробуем ещё раз, чтобы окно не пропало
+                    -- SetOpen may refuse during an animation: retry so the window is not lost
                     task.spawn(function()
                         for _ = 1, 30 do
                             Window.SkipScale = true
@@ -4470,7 +4437,7 @@ end
                     end)
                 end
 
-                -- клавиша меню / плавающая кнопка: в свёрнутом виде прячет и показывает панель
+                -- menu key / floating button
                 function Window:Toggle()
                     if Window.Minimized then
                         if MiniBar then
@@ -4536,7 +4503,6 @@ end
 
                 Debounce = true 
 
-                -- плавное появление / исчезновение: без отскока, масштаб + прозрачность одновременно
                 local FadeTime = Window.IsOpen and 0.35 or 0.3
                 local TargetScale = Library.TargetScale or 1
 
@@ -4548,8 +4514,7 @@ end
                     AnimScale.Parent = Items["MainFrame"].Instance
                 end
 
-                -- при сворачивании в панель / разворачивании обратно окно только растворяется,
-                -- без масштаба: иначе оно съезжает к левому верхнему углу и панель выглядит смещённой
+                -- minimize / restore only fades, without scaling
                 local SkipScale = Window.SkipScale
 
                 if Window.IsOpen then 
@@ -4603,7 +4568,6 @@ end
                     Debounce = false 
                     Items["MainFrame"].Instance.Visible = Window.IsOpen
 
-                    -- спрятанное окно возвращаем к нормальному масштабу, чтобы попапы считали от него
                     if not Window.IsOpen then
                         AnimScale.Scale = Library.TargetScale or 1
                     end
@@ -4626,7 +4590,6 @@ end
                     Changed = nil
                 end
 
-                -- палец сдвинулся меньше чем на 10 пикселей = это тап, а не перетаскивание
                 if (Input.Position - TapStart).Magnitude <= 10 then
                     Window:Toggle()
                 end
@@ -4652,12 +4615,10 @@ end
                     return
                 end
 
-                -- идёт выбор клавиши в поле Menu key - меню не трогаем
                 if Library.MenuKeyListening then
                     return
                 end
 
-                -- печатаем в каком-то текстовом поле - меню не трогаем
                 if UserInputService:GetFocusedTextBox() then
                     return
                 end
@@ -4665,7 +4626,6 @@ end
                 if (Input.KeyCode and tostring(Input.KeyCode) == Library.MenuKeybind)
                    or (Input.UserInputType and tostring(Input.UserInputType) == Library.MenuKeybind) then
 
-                    -- Защита от двойного нажатия
                     if tick() - (Window.LastToggle or 0) < 0.2 then
                         return
                     end
@@ -4678,7 +4638,11 @@ end
             Window:SetCenter()
             task.wait()
             Window.IsOpen = false
-            Window:SetOpen(true)
+            if Library.StartHidden then
+                Items["MainFrame"].Instance.Visible = false
+            else
+                Window:SetOpen(true)
+            end
 
             return setmetatable(Window, Library)
         end
@@ -5048,7 +5012,7 @@ Page.TabButton = Items["Inactive"]
         BackgroundColor3 = FromRGB(255, 255, 255),
         ZIndex = 2,
         BorderSizePixel = 0,
-        ScrollingDirection = Enum.ScrollingDirection.Y, -- скроллим только по Y
+        ScrollingDirection = Enum.ScrollingDirection.Y,
         CanvasSize = UDim2New(0, 0, 0, 0)
     })
 
@@ -5059,7 +5023,6 @@ Page.TabButton = Items["Inactive"]
         SortOrder = Enum.SortOrder.LayoutOrder
     })
 
-    -- Как у LeftTabs: цвет полосы по теме + авто-скрытие, когда контент не переполняет колонку
     NewColumn:AddToTheme({ScrollBarImageColor3 = "Accent"})
     Library:AutoHideScrollbar(NewColumn, 0.6, 0.3)
 
@@ -5173,7 +5136,6 @@ end
             
 TableInsert(Page.Window.Pages, Page)
 
--- === Регистрация страницы в категорию ===
 if Data.Category then
     if Data.Category.AddPage then
         Data.Category:AddPage(Page)
@@ -5888,7 +5850,6 @@ end
                     AutomaticSize = Enum.AutomaticSize.X,
                     Size = UDim2New(0, 0, 0, 18),
                     BackgroundTransparency = 1,
-                    -- Сохранил твою логику центрирования из прошлого вопроса
                     Position = (Section.Description == "") and UDim2New(0, 64, 0, 21) or UDim2New(0, 64, 0, 12),
                     ZIndex = 2,
                     TextSize = Library.TextSize.Large + 1,
@@ -5899,7 +5860,6 @@ end
                     Parent = Items["Top"].Instance,
                     Name = "\0",
                     Active = false,
-                    -- ДОБАВЛЕНО: ��идимость зависит от параметра EnableToggle
                     Visible = Section.EnableToggle,
                     BorderColor3 = FromRGB(0, 0, 0),
                     Text = "",
@@ -6203,7 +6163,6 @@ end
                 Value = false
             }
 
-            -- цвет галочки зависит от яркости акцента
             local function CheckColor()
                 local A = Library.Theme.Accent
                 local Bright = (A.R * 0.299 + A.G * 0.587 + A.B * 0.114) > 0.6
@@ -6358,8 +6317,7 @@ end
                     --Items["Gradient"].Instance.Enabled = false
                 end
 
-                -- если тема сменилась во время твина (автозагрузка конфига),
-                -- твин вернёт старый цвет обводки, поэтому выставляем актуальный
+                -- the theme may change during the tween, so set the actual color
                 task.delay(Library.Tween.Time + 0.05, function()
                     Items["Stroke"].Instance.Color = Library.Theme[Toggle.Value and "Accent" or "Outline"]
                 end)
@@ -7410,7 +7368,7 @@ end
                     Active = true,
                     AutomaticCanvasSize = Enum.AutomaticSize.Y,
                     ScrollBarThickness = IsMobile and 5 or 3,
-                    Size = UDim2New(1, -16, 1, -50), -- место под поиск
+                    Size = UDim2New(1, -16, 1, -50),
                     BackgroundTransparency = 1,
                     Position = UDim2New(0, 8, 0, 42),
                     BackgroundColor3 = FromRGB(255, 255, 255),
@@ -7438,7 +7396,6 @@ end
             end
 
             function Dropdown:RefreshPosition(Bool)
-                -- без сдвига: иначе поздно созданные списки оставались уехавшими вправо
                 Items["Text"].Instance.Position = UDim2New(0, 0, 0.5, 0)
                 Items["RealDropdown"].Instance.Position = UDim2New(1, 0, 0, 0)
             end
@@ -7482,7 +7439,6 @@ end
                     RenderStepped = RunService.RenderStepped:Connect(function()
                         local S = Library:SyncPopupScale(Items["OptionHolder"].Instance)
                         Items["OptionHolder"].Instance.Position = UDim2New(0, Items["RealDropdown"].Instance.AbsolutePosition.X, 0, Items["RealDropdown"].Instance.AbsolutePosition.Y + Items["RealDropdown"].Instance.AbsoluteSize.Y + 5 * S)
-                        -- AbsoluteSize уже умножен на масштаб, а UIScale умножит ещё раз - делим
                         Items["OptionHolder"].Instance.Size = UDim2New(0, Items["RealDropdown"].Instance.AbsoluteSize.X / S, 0, Dropdown.OptionHolderSize + 34)
                     end)
 
@@ -7495,7 +7451,7 @@ end
                     Library.OpenFrames[Dropdown] = Dropdown 
                 else
                     Items["Search"].Instance:ReleaseFocus()
-                    Items["Search"].Instance.Text = "" -- при следующем открытии снова весь список
+                    Items["Search"].Instance.Text = ""
 
                     if Library.OpenFrames[Dropdown] then 
                         Library.OpenFrames[Dropdown] = nil
@@ -7754,7 +7710,6 @@ end
                 OptionData:RefreshPosition()
                 OptionButton.Instance.Visible = matches(Option)
 
-                -- список обновили, пока он открыт: новый пункт не должен оказаться под фоном
                 if Dropdown.IsOpen then
                     local Z = Dropdown.Section.IsSettings and 8 or 3
                     OptionButton.Instance.ZIndex = Z
@@ -8252,10 +8207,10 @@ end
             return Image
         end
 
-        -- ===== Chart: график значений во времени (24H / 7D / 30D / ALL, наведение показывает значение и время) =====
+        -- ===== Chart: values over time =====
         -- Section:Chart({ Name = "Trophies", Height = 130, Suffix = "", Decimals = 1,
         --     Ranges = {{"24H", 86400}, {"7D", 604800}, {"30D", 2592000}, {"ALL", 0}}, Default = "24H" })
-        -- Chart:AddPoint(value [, unixTime])   -- добавить точку (время по умолчанию os.time())
+        -- Chart:AddPoint(value [, unixTime])
         -- Chart:SetData({ {t = unix, v = value}, ... })  /  Chart:GetData()  /  Chart:Clear()
         -- Chart:SetRange("7D")
         Library.Sections.Chart = function(self, Data)
@@ -8357,7 +8312,6 @@ end
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })
 
-                -- шапка: название + кнопки диапазонов
                 local ButtonsWidth = #Chart.Ranges * ButtonW + (#Chart.Ranges - 1) * 3
 
                 Items["Title"] = Instances:Create("TextLabel", {
@@ -8422,7 +8376,6 @@ end
                     Items["RangeButtons"][Entry[1]] = Button
                 end
 
-                -- строка: последнее значение + изменение за диапазон
                 Items["Summary"] = Instances:Create("TextLabel", {
                     Parent = Items["Chart"].Instance,
                     Name = "\0",
@@ -8439,7 +8392,6 @@ end
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Summary"]:AddToTheme({TextColor3 = "Text"})
 
-                -- область графика
                 Items["Plot"] = Instances:Create("Frame", {
                     Parent = Items["Chart"].Instance,
                     Name = "\0",
@@ -8624,7 +8576,6 @@ end
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 })  Items["TooltipStroke"]:AddToTheme({Color = "Outline"})
 
-                -- ловит мышь / палец над графиком
                 Items["Hit"] = Instances:Create("Frame", {
                     Parent = Items["Plot"].Instance,
                     Name = "\0",
@@ -8634,7 +8585,6 @@ end
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })
 
-                -- подписи по краям: время начала и конца диапазона
                 local AxisY = HeaderH + SummaryH + Chart.Height + 4
 
                 Items["AxisLeft"] = Instances:Create("TextLabel", {
@@ -8736,7 +8686,6 @@ end
                     return
                 end
 
-                -- диапазон считается от текущего времени, а не от последней точки
                 local Limit = RangeSeconds()
                 local FromT = Limit > 0 and (os.time() - Limit) or -math.huge
                 local List = { }
@@ -8783,7 +8732,6 @@ end
                     return H - PadBottom - (V - Min) / Span * (H - PadTop - PadBottom)
                 end
 
-                -- прореживание: в каждом "ведре" времени остаются минимум и максимум, поэтому пики не теряются
                 local Buckets = MathClamp(MathFloor(W / 6), 20, 120)
                 local Pts = { }
 
@@ -8842,7 +8790,6 @@ end
 
                 local Canvas = Items["Canvas"].Instance
 
-                -- заливка под линией: тонкие колонки с интерполяцией по линии
                 local Columns = math.ceil(W / ColumnW)
                 local Seg = 1
 
@@ -8867,7 +8814,6 @@ end
 
                 HidePool(ColPool, Columns + 1)
 
-                -- линия: повёрнутые прямоугольники между соседними точками
                 for Index = 1, #Pts - 1 do
                     local X1, Y1, X2, Y2 = Xs[Index], Ys[Index], Xs[Index + 1], Ys[Index + 1]
                     local DX, DY = X2 - X1, Y2 - Y1
@@ -8886,7 +8832,6 @@ end
                 Items["EndDot"].Instance.Position = UDim2FromOffset(Xs[#Pts], Ys[#Pts])
                 Items["EndDot"].Instance.Visible = true
 
-                -- тексты
                 local Long = (T1 - T0) > 2 * 86400
 
                 Items["Summary"].Instance.Text = StringFormat(
@@ -8921,7 +8866,6 @@ end
                 local Alpha = MathClamp((ScreenX - Plot.AbsolutePosition.X) / math.max(Plot.AbsoluteSize.X, 1), 0, 1)
                 local Target = View.T0 + Alpha * (View.T1 - View.T0)
 
-                -- ближайшая точка (бинарный поиск по времени)
                 local List = View.List
                 local Low, High = 1, #List
 
@@ -8970,7 +8914,6 @@ end
                 Tip.Visible = true
             end
 
-            -- мышь
             Library:Connect(Items["Hit"].Instance.MouseMoved, function(X)
                 Inspect(X)
             end)
@@ -8979,7 +8922,6 @@ end
                 HideHover()
             end)
 
-            -- палец: тап или горизонтальный свайп; вертикальный свайп оставляем прокрутке страницы
             Items["Hit"]:Connect("InputBegan", function(Input)
                 if Input.UserInputType ~= Enum.UserInputType.Touch then
                     return
@@ -9027,7 +8969,6 @@ end
                 end)
             end)
 
-            -- кнопки диапазонов
             for Name, Button in Items["RangeButtons"] do
                 Library:TapConnect(Button, function()
                     Chart:SetRange(Name)
@@ -10235,13 +10176,8 @@ end)
 }
 
         -- ==================== THEME PRESETS ====================
-        -- Один список: фон + цвета интерфейса. Новый пресет добавляется ОДНОЙ записью,
-        -- в списке dropdown он появится сам. Url - ссылка на картинку фона, остальное
-        -- (все поля необязательные) - цвета, ровно как в схемах вроде Mono:
         --   ["Colette"] = {
         --       Url = "https://...jpg",
-        --       ["Accent"] = FromRGB(255, 120, 160),          -- первый цвет градиента
-        --       ["AccentGradient"] = FromRGB(160, 90, 255),   -- второй цвет градиента
         --       ["Background 2"] = FromRGB(9, 9, 11),
         --       ["Background"] = FromRGB(15, 15, 17),
         --       ["Section Background 2"] = FromRGB(24, 24, 27),
@@ -10251,14 +10187,11 @@ end)
         --       ["Outline"] = FromRGB(44, 44, 48),
         --       ["Text"] = FromRGB(244, 244, 245),
         --   },
-        -- Можно указать только часть ключей: остальные останутся как были.
-        -- Вместо ключей можно написать Scheme = "Rose" (готовая схема из Color Scheme)
-        -- или Interface = FromRGB(...) (быстро: все фоны считаются из одного цвета).
+        -- background presets: any keys may be given, or Scheme = "Rose", or Interface = FromRGB(...)
         local ThemePresets = {
             ["None"]       = { Url = "" },
             ["Komaru"]     = {
                 Url = "https://i.pinimg.com/736x/45/54/22/455422b179773ef4d869da5f045c0a87.jpg",
-                -- цвета как в схеме Rose
                 ["AccentGradient"] = FromRGB(251, 146, 190),
                 ["Accent"] = FromRGB(244, 63, 118),
                 ["Background 2"] = FromRGB(16, 8, 12),
@@ -10272,7 +10205,6 @@ end)
             },
             ["Colette"]    = {
                 Url = "https://wimg.rule34.xxx//samples/2118/sample_51a5204c1e81bddee13b7917bf9a2dab.jpg?12937938",
-                -- цвета как в схеме Peach
                 ["AccentGradient"] = FromRGB(254, 202, 182),
                 ["Accent"] = FromRGB(251, 146, 120),
                 ["Background 2"] = FromRGB(17, 11, 9),
@@ -10286,7 +10218,6 @@ end)
             },
             ["Cool Cat"]   = {
                 Url = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQSJC4BF9BZKrLhTM1CfGXq99AmAa5LUa5xSF3fB9Iv--C4Y7_JsCfU8WM5&s=10",
-                -- цвета как в схеме Ocean
                 ["AccentGradient"] = FromRGB(94, 234, 212),
                 ["Accent"] = FromRGB(20, 184, 166),
                 ["Background 2"] = FromRGB(6, 14, 18),
@@ -10300,7 +10231,6 @@ end)
             },
             ["Manul"]      = {
                 Url = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT7DUQIPkF7LEDBmIwTvsnAqy0-x3HqnWOGtFqeuj-43VaTxs7vutkEJHct&s=10",
-                -- цвета как в схеме Coffee
                 ["AccentGradient"] = FromRGB(231, 196, 155),
                 ["Accent"] = FromRGB(193, 138, 89),
                 ["Background 2"] = FromRGB(14, 11, 8),
@@ -10314,7 +10244,6 @@ end)
             },
             ["Kimono girl"]     = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/4c6bd678919010d9f7cd7fd691eec647ce972634.jpg",
-                -- цвета как в схеме Crimson
                 ["AccentGradient"] = FromRGB(248, 113, 113),
                 ["Accent"] = FromRGB(220, 38, 38),
                 ["Background 2"] = FromRGB(16, 7, 7),
@@ -10328,7 +10257,6 @@ end)
             },
             ["Pink Forest"]    = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/592660/08b604ae36bf422340ece2500abe06f74db32d21.jpg",
-                -- цвета как в схеме Sakura
                 ["AccentGradient"] = FromRGB(252, 190, 222),
                 ["Accent"] = FromRGB(236, 110, 173),
                 ["Background 2"] = FromRGB(18, 12, 16),
@@ -10342,7 +10270,6 @@ end)
             },
             ["Cherry blossom"] = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1451160/b62b4c80386fcfe43305119da5a175cd60c762ef.jpg",
-                -- цвета как в схеме Sakura
                 ["AccentGradient"] = FromRGB(252, 190, 222),
                 ["Accent"] = FromRGB(236, 110, 173),
                 ["Background 2"] = FromRGB(18, 12, 16),
@@ -10356,7 +10283,6 @@ end)
             },
             ["Sky 2"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a19ecc90dd9ba74cc4f2555309494bad7f181b36.jpg",
-                -- цвета как в схеме Arctic
                 ["AccentGradient"] = FromRGB(224, 242, 254),
                 ["Accent"] = FromRGB(125, 211, 252),
                 ["Background 2"] = FromRGB(10, 14, 18),
@@ -10370,7 +10296,6 @@ end)
             },
             ["Meteor Shower"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/386480/119a5e4828facc5f55a992cb27d4a4b25dd57241.jpg",
-                -- цвета как в схеме Midnight
                 ["AccentGradient"] = FromRGB(129, 140, 248),
                 ["Accent"] = FromRGB(99, 102, 241),
                 ["Background 2"] = FromRGB(7, 8, 14),
@@ -10384,7 +10309,6 @@ end)
             },
             ["hellolady09"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/783120/af467105962854ada8e20e5d76e5fdf3080c3a15.jpg",
-                -- цвета как в схеме Lavender
                 ["AccentGradient"] = FromRGB(216, 206, 255),
                 ["Accent"] = FromRGB(167, 139, 250),
                 ["Background 2"] = FromRGB(12, 10, 18),
@@ -10398,7 +10322,6 @@ end)
             },
             ["waiter"]     = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/836c12da5ed7086e3aa23be74b8f7dfd021ee3cd.jpg",
-                -- цвета как в схеме Mono
                 ["AccentGradient"] = FromRGB(212, 212, 216),
                 ["Accent"] = FromRGB(161, 161, 170),
                 ["Background 2"] = FromRGB(9, 9, 11),
@@ -10412,7 +10335,6 @@ end)
             },
             ["Violet space!"]    = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/814ae91d5b72ed0ab13abfd7bedc1d1eb759101a.jpg",
-                -- цвета как в схеме Amethyst
                 ["AccentGradient"] = FromRGB(216, 160, 255),
                 ["Accent"] = FromRGB(168, 85, 247),
                 ["Background 2"] = FromRGB(13, 8, 18),
@@ -10426,7 +10348,6 @@ end)
             },
             ["Cloudy Sky"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/963690/16e8267f1d5da51ed0eb24f46184f44fc4338541.jpg",
-                -- цвета как в схеме Steel
                 ["AccentGradient"] = FromRGB(148, 163, 184),
                 ["Accent"] = FromRGB(100, 116, 139),
                 ["Background 2"] = FromRGB(10, 12, 15),
@@ -10440,7 +10361,6 @@ end)
             },
             ["Maid"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/c71963b9fba8b79bc480e363d16f9faac5f44445.jpg",
-                -- цвета как в схеме Grape
                 ["AccentGradient"] = FromRGB(196, 181, 253),
                 ["Accent"] = FromRGB(139, 92, 246),
                 ["Background 2"] = FromRGB(11, 7, 20),
@@ -10454,7 +10374,6 @@ end)
             },
             ["暗泽之上，荼蘼盛开"]     = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/645690/06e52a6057125c91e4d88fd00e1f486bdee9a654.jpg",
-                -- цвета как в схеме Void
                 ["AccentGradient"] = FromRGB(160, 160, 160),
                 ["Accent"] = FromRGB(255, 255, 255),
                 ["Background 2"] = FromRGB(0, 0, 0),
@@ -10468,7 +10387,6 @@ end)
             },
             ["Kama"]    = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/574310/3ef665fb33673b4dd67dbe6395f7841534cc6500.jpg",
-                -- цвета как в схеме Grape
                 ["AccentGradient"] = FromRGB(196, 181, 253),
                 ["Accent"] = FromRGB(139, 92, 246),
                 ["Background 2"] = FromRGB(11, 7, 20),
@@ -10482,7 +10400,6 @@ end)
             },
             ["Twilight Forest"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/38501ffcc231fb7a519c6d7a531cada4edcc42ed.jpg",
-                -- цвета как в схеме Nebula
                 ["AccentGradient"] = FromRGB(244, 114, 182),
                 ["Accent"] = FromRGB(129, 80, 240),
                 ["Background 2"] = FromRGB(9, 8, 20),
@@ -10496,7 +10413,6 @@ end)
             },
             ["Omensight's Voden"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/455820/035b78eff6f984ec077bf01c8a7bbc12629eed72.jpg",
-                -- цвета как в схеме Ember
                 ["AccentGradient"] = FromRGB(253, 186, 116),
                 ["Accent"] = FromRGB(249, 115, 22),
                 ["Background 2"] = FromRGB(14, 10, 8),
@@ -10510,7 +10426,6 @@ end)
             },
             ["xuemei background"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1138080/5c5fe7fb30ef98ebb3fe5a333f985056f668f5fd.jpg",
-                -- цвета как в схеме Arctic
                 ["AccentGradient"] = FromRGB(224, 242, 254),
                 ["Accent"] = FromRGB(125, 211, 252),
                 ["Background 2"] = FromRGB(10, 14, 18),
@@ -10524,7 +10439,6 @@ end)
             },
             ["Red Moon Rising"] = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/485630/100bfd0fb764b30751b39e2b7b1e0bc1aa5f8792.jpg",
-                -- цвета как в схеме Blood
                 ["AccentGradient"] = FromRGB(239, 68, 84),
                 ["Accent"] = FromRGB(185, 28, 40),
                 ["Background 2"] = FromRGB(12, 3, 4),
@@ -10538,7 +10452,6 @@ end)
             },
             ["The Dimension"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/454230/a4eb017fae148680b9e48a39ac857e34ddf0cc68.jpg",
-                -- цвета как в схеме Cyber
                 ["AccentGradient"] = FromRGB(34, 211, 238),
                 ["Accent"] = FromRGB(232, 62, 168),
                 ["Background 2"] = FromRGB(10, 7, 16),
@@ -10552,7 +10465,6 @@ end)
             },
             ["Space clouds"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/469890/efe44b17b3c844055387e904a558a1801b4288b9.jpg",
-                -- цвета как в схеме Nebula
                 ["AccentGradient"] = FromRGB(244, 114, 182),
                 ["Accent"] = FromRGB(129, 80, 240),
                 ["Background 2"] = FromRGB(9, 8, 20),
@@ -10566,7 +10478,6 @@ end)
             },
             ["Idol"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328530/71ed3e4f9b0bbf7a01fd1a9c864a2081a3ef0e5c.jpg",
-                -- цвета как в схеме Sunset
                 ["AccentGradient"] = FromRGB(253, 186, 116),
                 ["Accent"] = FromRGB(251, 113, 133),
                 ["Background 2"] = FromRGB(16, 9, 7),
@@ -10580,7 +10491,6 @@ end)
             },
             ["Shunsetsuhen"]     = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1031480/2f34e01a7188eb567595e0f2938d84650db50904.jpg",
-                -- цвета как в схеме Lavender
                 ["AccentGradient"] = FromRGB(216, 206, 255),
                 ["Accent"] = FromRGB(167, 139, 250),
                 ["Background 2"] = FromRGB(12, 10, 18),
@@ -10594,7 +10504,6 @@ end)
             },
             ["Draetheus V"]    = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/277430/8180d4ba76bb9eefccd9ccad5b4c4dd1228ba302.jpg",
-                -- цвета как в схеме Toxic
                 ["AccentGradient"] = FromRGB(217, 249, 157),
                 ["Accent"] = FromRGB(163, 230, 53),
                 ["Background 2"] = FromRGB(9, 13, 5),
@@ -10608,7 +10517,6 @@ end)
             },
             ["Rest my Hero"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1054050/e77a2dfc806e924ca9ac8adf5d45c497d6d19c92.jpg",
-                -- цвета как в схеме Gold
                 ["AccentGradient"] = FromRGB(253, 224, 71),
                 ["Accent"] = FromRGB(234, 179, 8),
                 ["Background 2"] = FromRGB(15, 12, 5),
@@ -10622,7 +10530,6 @@ end)
             },
             ["Shy"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/b3bc5a3202bb4519e3fc7091c1cd6b46b52dec08.jpg",
-                -- цвета как в схеме Peach
                 ["AccentGradient"] = FromRGB(254, 202, 182),
                 ["Accent"] = FromRGB(251, 146, 120),
                 ["Background 2"] = FromRGB(17, 11, 9),
@@ -10636,7 +10543,6 @@ end)
             },
             ["Artistic Maiden"]     = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/685680/1d56ee485ec1d347a6122353a76baec76d05bf4e.jpg",
-                -- цвета как в схеме Mint
                 ["AccentGradient"] = FromRGB(167, 243, 208),
                 ["Accent"] = FromRGB(52, 211, 153),
                 ["Background 2"] = FromRGB(7, 14, 12),
@@ -10650,7 +10556,6 @@ end)
             },
             ["Stellar"]    = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/374050/176e2db29a385b70d31dddca063556ef1111ec02.jpg",
-                -- цвета как в схеме Midnight
                 ["AccentGradient"] = FromRGB(129, 140, 248),
                 ["Accent"] = FromRGB(99, 102, 241),
                 ["Background 2"] = FromRGB(7, 8, 14),
@@ -10664,7 +10569,6 @@ end)
             },
             ["Green space!"] = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/7a59920d91b49e211ecdcb7f0f7f655af3925298.jpg",
-                -- цвета как в схеме Emerald
                 ["AccentGradient"] = FromRGB(110, 231, 183),
                 ["Accent"] = FromRGB(16, 185, 129),
                 ["Background 2"] = FromRGB(6, 14, 11),
@@ -10678,7 +10582,6 @@ end)
             },
             ["Paragon"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328670/c63422cc646706b8cc99bca0a626caaf0a190633.jpg",
-                -- цвета как в схеме Gold
                 ["AccentGradient"] = FromRGB(253, 224, 71),
                 ["Accent"] = FromRGB(234, 179, 8),
                 ["Background 2"] = FromRGB(15, 12, 5),
@@ -10692,7 +10595,6 @@ end)
             },
             ["Gazing Sun"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/582270/3ef3f78606fc5ce8d668f6a1ac0e5e13e1d24727.jpg",
-                -- цвета как в схеме Sunset
                 ["AccentGradient"] = FromRGB(253, 186, 116),
                 ["Accent"] = FromRGB(251, 113, 133),
                 ["Background 2"] = FromRGB(16, 9, 7),
@@ -10706,7 +10608,6 @@ end)
             },
             ["Eden"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/315810/183c2345205822bbbd38e7cc464f9927339cf889.jpg",
-                -- цвета как в схеме Mint
                 ["AccentGradient"] = FromRGB(167, 243, 208),
                 ["Accent"] = FromRGB(52, 211, 153),
                 ["Background 2"] = FromRGB(7, 14, 12),
@@ -10720,7 +10621,6 @@ end)
             },
             ["Vanilla, Chocolat"]   = {
                 Url = "https://c4.wallpaperflare.com/wallpaper/851/80/843/vanilla-neko-para-neko-para-anime-anime-girls-wallpaper-preview.jpg",
-                -- цвета как в схеме Coffee
                 ["AccentGradient"] = FromRGB(231, 196, 155),
                 ["Accent"] = FromRGB(193, 138, 89),
                 ["Background 2"] = FromRGB(14, 11, 8),
@@ -10734,7 +10634,6 @@ end)
             },
             ["The Coffin of andy and Leyley"]      = {
                 Url = "https://wallpaperaccess.com/full/25774870.jpg",
-                -- цвета как в схеме Blood
                 ["AccentGradient"] = FromRGB(239, 68, 84),
                 ["Accent"] = FromRGB(185, 28, 40),
                 ["Background 2"] = FromRGB(12, 3, 4),
@@ -10748,7 +10647,6 @@ end)
             },
             ["Space 1"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a6317be5d9441ed221855af911e0e6cadea274c3.jpg",
-                -- цвета как в схеме Void
                 ["AccentGradient"] = FromRGB(160, 160, 160),
                 ["Accent"] = FromRGB(255, 255, 255),
                 ["Background 2"] = FromRGB(0, 0, 0),
@@ -10762,7 +10660,6 @@ end)
             },
             ["Forest Sunrise"] = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/3667ec44115994012f6bc9b9811cf104f639c7a0.jpg",
-                -- цвета как в схеме Ember
                 ["AccentGradient"] = FromRGB(253, 186, 116),
                 ["Accent"] = FromRGB(249, 115, 22),
                 ["Background 2"] = FromRGB(14, 10, 8),
@@ -10776,7 +10673,6 @@ end)
             },
             ["Patricia"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1010600/3d8713ffcda749bd51aad31695cadb195e13fdc8.jpg",
-                -- цвета как в схеме Amethyst
                 ["AccentGradient"] = FromRGB(216, 160, 255),
                 ["Accent"] = FromRGB(168, 85, 247),
                 ["Background 2"] = FromRGB(13, 8, 18),
@@ -10790,7 +10686,6 @@ end)
             },
             ["Forest"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/960990/02fff5d870d64d22355ce8c82dc93ec3d9dd476c.jpg",
-                -- цвета как в схеме Emerald
                 ["AccentGradient"] = FromRGB(110, 231, 183),
                 ["Accent"] = FromRGB(16, 185, 129),
                 ["Background 2"] = FromRGB(6, 14, 11),
@@ -10804,7 +10699,6 @@ end)
             },
             ["Distant Galaxy"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/372480/17468a65ef0c259e2f74bd713008d7b9725843f2.jpg",
-                -- цвета как в схеме Nebula
                 ["AccentGradient"] = FromRGB(244, 114, 182),
                 ["Accent"] = FromRGB(129, 80, 240),
                 ["Background 2"] = FromRGB(9, 8, 20),
@@ -10818,7 +10712,6 @@ end)
             },
             ["NGC 1275"]     = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/377570/9bc4053156b36ed26b9399e0c916dc2e58d70a76.jpeg",
-                -- цвета как в схеме Crimson
                 ["AccentGradient"] = FromRGB(248, 113, 113),
                 ["Accent"] = FromRGB(220, 38, 38),
                 ["Background 2"] = FromRGB(16, 7, 7),
@@ -10832,7 +10725,6 @@ end)
             },
             ["Singing is the best"]    = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/943980/c72bade163febce3264916971f153e9b13741742.jpg",
-                -- цвета как в схеме Aqua
                 ["AccentGradient"] = FromRGB(103, 232, 249),
                 ["Accent"] = FromRGB(6, 182, 212),
                 ["Background 2"] = FromRGB(5, 13, 16),
@@ -10846,7 +10738,6 @@ end)
             },
             ["homeparty"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/820770/a674a281510f6be4ab9765537a05f74c8cf55250.jpg",
-                -- цвета как в схеме Peach
                 ["AccentGradient"] = FromRGB(254, 202, 182),
                 ["Accent"] = FromRGB(251, 146, 120),
                 ["Background 2"] = FromRGB(17, 11, 9),
@@ -10860,7 +10751,6 @@ end)
             },
             ["Twin Moons"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/313630/56c44cbe838d1c7ffc6033cbf05aadc1afb82705.jpg",
-                -- цвета как в схеме Midnight
                 ["AccentGradient"] = FromRGB(129, 140, 248),
                 ["Accent"] = FromRGB(99, 102, 241),
                 ["Background 2"] = FromRGB(7, 8, 14),
@@ -10874,7 +10764,6 @@ end)
             },
             ["Nyan Space"]     = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/415420/65ac4e5dda94a9c69b262bd17444d6108a4eadce.jpg",
-                -- цвета как в схеме Cyber
                 ["AccentGradient"] = FromRGB(34, 211, 238),
                 ["Accent"] = FromRGB(232, 62, 168),
                 ["Background 2"] = FromRGB(10, 7, 16),
@@ -10888,7 +10777,6 @@ end)
             },
             ["Spirit Dance"]    = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/785840/24fe2ce3389df1dd18919a9628a7f52ff08abc46.jpg",
-                -- цвета как в схеме Aqua
                 ["AccentGradient"] = FromRGB(103, 232, 249),
                 ["Accent"] = FromRGB(6, 182, 212),
                 ["Background 2"] = FromRGB(5, 13, 16),
@@ -10902,7 +10790,6 @@ end)
             },
             ["Sakura Magical Beach"] = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/581520/667f4d1663a55b5f18073e6e8065603e416e8dc4.jpg",
-                -- цвета как в схеме Sakura
                 ["AccentGradient"] = FromRGB(252, 190, 222),
                 ["Accent"] = FromRGB(236, 110, 173),
                 ["Background 2"] = FromRGB(18, 12, 16),
@@ -10916,7 +10803,6 @@ end)
             },
             ["Aisia Mayfield"]   = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/487430/24563675b825e23ca4ca05dd2e648d83ea06d9ed.jpg",
-                -- цвета как в схеме Lavender
                 ["AccentGradient"] = FromRGB(216, 206, 255),
                 ["Accent"] = FromRGB(167, 139, 250),
                 ["Background 2"] = FromRGB(12, 10, 18),
@@ -10930,7 +10816,6 @@ end)
             },
             ["USSR"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/244410/630436567ca4f651f18b597c752247e2cca6ce74.jpg",
-                -- цвета как в схеме Crimson
                 ["AccentGradient"] = FromRGB(248, 113, 113),
                 ["Accent"] = FromRGB(220, 38, 38),
                 ["Background 2"] = FromRGB(16, 7, 7),
@@ -10944,7 +10829,6 @@ end)
             },
             ["Frozen Skies"]      = {
                 Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/389650/65bae7f0e62cd8c96d83819e1bd67c507399a495.jpg",
-                -- цвета как в схеме Arctic
                 ["AccentGradient"] = FromRGB(224, 242, 254),
                 ["Accent"] = FromRGB(125, 211, 252),
                 ["Background 2"] = FromRGB(10, 14, 18),
@@ -11017,17 +10901,14 @@ end)
                 return
             end
 
-            -- 1) готовая схема целиком
             if Spec.Scheme then
                 Library:SetThemePreset(Spec.Scheme)
             end
 
-            -- 2) быстрый вариант: один цвет интерфейса, остальные фоны считаются из него
             if Spec.Interface and InterfaceColorpicker then
                 InterfaceColorpicker:Set(Spec.Interface)
             end
 
-            -- 3) точные цвета по ключам (перебивают пункты 1 и 2)
             for Key, Color in Spec do
                 if Key ~= "Accent" and Key ~= "AccentGradient"
                     and typeof(Color) == "Color3" and Library.Theme[Key] ~= nil then
@@ -11036,7 +10917,6 @@ end)
                 end
             end
 
-            -- 4) градиент через пикеры, чтобы они показывали актуальные цвета
             if AccentColorpicker then
                 AccentColorpicker:Set(Spec.Accent or Library.Theme.Accent)
             end
@@ -11045,7 +10925,6 @@ end)
             end
         end
 
-        -- пресеты, которых нет в BackgroundOrder, добавляем в конец автоматически
         do
             local InOrder = { }
             for _, Name in BackgroundOrder do
@@ -11135,7 +11014,6 @@ end)
                         ApplyBackgroundFunc()
                     end
 
-                    -- при загрузке конфига цвета берутся из сохранённых флагов, не трогаем
                     if not Library.LoadingConfig then
                         ApplyPresetColors(Spec)
                     end
@@ -11174,7 +11052,6 @@ end)
             local function ApplyInterfaceColor(Color)
                 local H, S, V = Color:ToHSV()
 
-                -- бaзoвыe ypовни яpкoсти тeмнoй тeмы
                 local Levels = {
                     ["Background 2"]         = 0.055,
                     ["Background"]           = 0.080,
@@ -11185,7 +11062,6 @@ end)
                     ["Outline"]              = 0.240
                 }
 
-                -- нoвaя яpкoсть и нacыщeннocть бepётcя из выбpaннoгo цвeтa
                 local Saturation = MathClamp(S * 0.65, 0, 0.65)
                 local Brightness = 0.55 + V * 0.9
 
@@ -11352,7 +11228,7 @@ end)
                 Placeholder = MenuKeyPlaceholder,
                 Tooltip = "Click the field, press a key - it will show / hide the menu",
                 Callback = function(Value)
-                    -- сюда же приходит значение из конфига; мусор и пустая строка игнорируются
+                    -- config values also arrive here; invalid ones are ignored
                     local Key = KeyCodeFromName(Value)
 
                     if Key then
@@ -11379,12 +11255,10 @@ end)
 
                 local Token = MenuKeyListenToken
 
-                -- возвращаем в поле актуальное имя клавиши (после Enter/Escape или нажатия бинда)
                 task.delay(0.1, function()
                     MenuKeyBox:Set(MenuKeyName)
                 end)
 
-                -- флаг держим чуть дольше, чтобы само нажатие бинда не скрыло меню
                 task.delay(0.3, function()
                     if Token == MenuKeyListenToken then
                         Library.MenuKeyListening = false
@@ -11397,7 +11271,6 @@ end)
                 ["5"] = "Five", ["6"] = "Six", ["7"] = "Seven", ["8"] = "Eight", ["9"] = "Nine"
             }
 
-            -- принять клавишу: Code - Enum.KeyCode, Escape / Enter отменяют выбор
             local function CommitMenuKey(Code)
                 if not MenuKeyListening then
                     return
@@ -11414,7 +11287,6 @@ end)
                 MenuKeyInput:ReleaseFocus()
             end
 
-            -- способ 1: само нажатие клавиши
             Library:Connect(UserInputService.InputBegan, function(Input)
                 if not MenuKeyListening then
                     return
@@ -11431,7 +11303,6 @@ end)
                 CommitMenuKey(Input.KeyCode)
             end)
 
-            -- способ 2 (запасной): TextBox сам напечатал символ - берём клавишу из него
             Library:Connect(MenuKeyInput:GetPropertyChangedSignal("Text"), function()
                 if not MenuKeyListening or MenuKeyInput.Text == "" then
                     return
@@ -11449,7 +11320,7 @@ end)
 
             ExtraSection:Slider({
                 Name = "UI Scale",
-                Tooltip = "Масштаб всего окна",
+                Tooltip = "Scale of the whole window",
                 Flag = "UIScaleMultiplier",
                 Min = 60,
                 Max = 140,
@@ -11465,7 +11336,7 @@ end)
 
             ExtraSection:Toggle({
                 Name = "Window Shadow",
-                Tooltip = "Мягкая тень под окном",
+                Tooltip = "Soft shadow under the window",
                 Flag = "WindowShadow",
                 Default = true,
                 Callback = function(Value)
@@ -11654,9 +11525,9 @@ end)
             local Current = Library:GetAutoLoadConfig()
 
             if Current == ConfigSelected then
-                Library:SetAutoLoadConfig(nil) -- повторное нажатие на тот же конфиг - выключает
+                Library:SetAutoLoadConfig(nil)
             else
-                Library:SetAutoLoadConfig(ConfigSelected) -- старый автолоад перезатирается
+                Library:SetAutoLoadConfig(ConfigSelected)
             end
 
             UpdateAutoLoadVisual()
@@ -11679,6 +11550,25 @@ end)
 end
 
         local UISection = Page:Section({Name = "UI Settings", Side = 2}) do
+            local StartHiddenToggle = UISection:Toggle({
+                Name = "Start Hidden",
+                Tooltip = "The menu stays hidden on launch: open it with the menu key or the floating button",
+                Flag = "StartHidden",
+                Default = Library.StartHidden,
+                Callback = function(Value)
+                    Library:SetStartHidden(Value)
+                end
+            })
+            -- not part of configs and not switched off when the GUI is closed
+            Library.SetFlags["StartHidden"] = nil
+
+            -- test: _G.StartHiddenTest(true / false) sets it, _G.StartHiddenTest() shows the state
+            _G.StartHiddenTest = function(Value)
+                if Value ~= nil then StartHiddenToggle:Set(Value and true or false) end
+                Library:Notification({ Title = "Start Hidden", Description = tostring(Library.StartHidden), Duration = 4 })
+                return Library.StartHidden
+            end
+
             UISection:Toggle({
                 Name = "Watermark",
                 Flag = "WatermarkToggle",
