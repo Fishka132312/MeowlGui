@@ -1,4 +1,4 @@
-local Library do ----133
+local Library do ----134
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -53,10 +53,11 @@ local Library do ----133
 
     local RectNew = Rect.new
 
-    -- Some phone executors report MouseEnabled = true, so a keyboard is required too to count as PC.
+    -- Some phone executors report MouseEnabled and KeyboardEnabled = true, so a small touch screen is always treated as a phone.
     -- test: set _G.ForceMobile = true before loading the script to force the phone UI
     local IsMobile = _G.ForceMobile == true or (UserInputService.TouchEnabled
-        and not (UserInputService.MouseEnabled and UserInputService.KeyboardEnabled))
+        and (not (UserInputService.MouseEnabled and UserInputService.KeyboardEnabled)
+            or math.min(Camera.ViewportSize.X, Camera.ViewportSize.Y) <= 600))
 local ViewportSize = Camera.ViewportSize
 local IsSmallScreen = ViewportSize.X < 900 or ViewportSize.Y < 500
 local UIScaleFactor = IsMobile and math.clamp(ViewportSize.X / 1280, 0.55, 0.95) or 1
