@@ -1,4 +1,4 @@
-local Library do ----132
+local Library do ----133
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -53,7 +53,10 @@ local Library do ----132
 
     local RectNew = Rect.new
 
-    local IsMobile = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+    -- Some phone executors report MouseEnabled = true, so a keyboard is required too to count as PC.
+    -- test: set _G.ForceMobile = true before loading the script to force the phone UI
+    local IsMobile = _G.ForceMobile == true or (UserInputService.TouchEnabled
+        and not (UserInputService.MouseEnabled and UserInputService.KeyboardEnabled))
 local ViewportSize = Camera.ViewportSize
 local IsSmallScreen = ViewportSize.X < 900 or ViewportSize.Y < 500
 local UIScaleFactor = IsMobile and math.clamp(ViewportSize.X / 1280, 0.55, 0.95) or 1
@@ -3544,7 +3547,8 @@ Size = UDim2New(0, 213, 1, -12),
                     Window.DragTarget = nil
                 end
 
-                if IsMobile then
+                -- every touch device gets the button, even if it was detected as PC
+                if IsMobile or UserInputService.TouchEnabled then
                     Items["FloatingButton"] = Instances:Create("TextButton", {
                         Parent = Library.Holder.Instance,
                         Text = "",
@@ -4022,7 +4026,7 @@ end
                     local Value = Library.Flags["BackgroundTransparency"]
                     Window:ApplyBackgroundTransparency(Value)
 
-                    if IsMobile then
+                    if Items["FloatingButton"] then
                         Items["FloatingButton"].Instance.BackgroundTransparency = Value
                     end
 
@@ -4574,7 +4578,7 @@ end
                 end)
             end
 
-           if IsMobile then 
+           if Items["FloatingButton"] then 
     Items["FloatingButton"]:Connect("InputBegan", function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then 
             local TapStart = Input.Position
