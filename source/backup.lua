@@ -1,4 +1,4 @@
-local Library do ----112
+local Library do ----132
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -63,12 +63,18 @@ local function Touch(Mobile, PC)
     return IsMobile and Mobile or PC
 end
 
+local function GetScreenArea()
+    local TopLeft, BottomRight = game:GetService("GuiService"):GetGuiInset()
+    local V = Camera.ViewportSize
+    return Vector2New(V.X - TopLeft.X - BottomRight.X, V.Y - TopLeft.Y - BottomRight.Y)
+end
+
     Library = {
         Theme =  { },
         ToClean = { },
         PostLoadHooks = { },
 
-        MenuKeybind = tostring(Enum.KeyCode.Insert), 
+        MenuKeybind = tostring(Enum.KeyCode.Z), 
 
         Flags = { },
 
@@ -111,7 +117,7 @@ end
 
         TextSize = {
     Small   = IsMobile and 14 or 13,
-    Normal  = IsMobile and 16 or 15,   -- было везде 14
+    Normal  = IsMobile and 16 or 15,
     Medium  = IsMobile and 17 or 16,
     Large   = IsMobile and 19 or 18,
 },
@@ -197,16 +203,16 @@ end
 
     local Themes = {
         ["Preset"] = {
-            ["AccentGradient"] = FromRGB(56, 189, 248),   -- голубой хайлайт
-["Background 2"] = FromRGB(9, 10, 13),
-["Background"] = FromRGB(14, 15, 19),
-["Text"] = FromRGB(240, 242, 245),
-["Outline"] = FromRGB(42, 44, 52),            -- было 25 = невидимо
-["Section Top"] = FromRGB(26, 28, 35),
-["Section Background"] = FromRGB(18, 20, 25),
-["Section Background 2"] = FromRGB(23, 25, 31),
-["Accent"] = FromRGB(59, 130, 246),           -- ярче, читается на тёмном
-["Element"] = FromRGB(30, 33, 41)             -- было 16 = сливалось с фоном
+            ["AccentGradient"] = FromRGB(192, 132, 252),
+            ["Background 2"] = FromRGB(9, 9, 13),
+            ["Background"] = FromRGB(15, 15, 20),
+            ["Text"] = FromRGB(244, 244, 248),
+            ["Outline"] = FromRGB(46, 45, 60),
+            ["Section Top"] = FromRGB(24, 23, 31),
+            ["Section Background"] = FromRGB(19, 19, 26),
+            ["Section Background 2"] = FromRGB(22, 21, 30),
+            ["Accent"] = FromRGB(145, 100, 255),
+            ["Element"] = FromRGB(31, 30, 41)
         },
         ["Midnight"] = {
             ["AccentGradient"] = FromRGB(129, 140, 248),
@@ -527,8 +533,37 @@ end
             Item = IsRawItem and Item or Item.Instance
             Info = Info or TweenInfo.new(Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction)
 
+            local Ok, Created = pcall(function()
+                return TweenService:Create(Item, Info, Goal)
+            end)
+
+            if not Ok then
+                -- запасной вариант: ставим значения сразу, без анимации
+                local Done = InstanceNew("BindableEvent")
+
+                for Property, Value in Goal do
+                    pcall(function()
+                        Item[Property] = Value
+                    end)
+                end
+
+                Created = {
+                    Completed = Done.Event,
+                    Play = function()
+                        task.defer(function()
+                            Done:Fire(Enum.PlaybackState.Completed)
+                        end)
+                    end,
+                    Pause = function() end,
+                    Cancel = function() end,
+                    Destroy = function()
+                        Done:Destroy()
+                    end
+                }
+            end
+
             local NewTween = {
-                Tween = TweenService:Create(Item, Info, Goal),
+                Tween = Created,
                 Info = Info,
                 Goal = Goal,
                 Item = Item
@@ -559,21 +594,54 @@ end
             end
         end
 
+        local FadeStates = setmetatable({ }, { __mode = "k" })
+
         Tween.FadeItem = function(self, Item, Property, Visibility, Speed)
             local Item = Item or self.Item 
 
-            local OldTransparency = Item[Property]
+            local States = FadeStates[Item]
+            if not States then
+                States = { }
+                FadeStates[Item] = States
+            end
+
+            local Previous = States[Property]
+            local OldTransparency
+
+            if Previous then
+                OldTransparency = Previous.Old
+                if Previous.Tween then
+                    pcall(function() Previous.Tween:Cancel() end)
+                end
+            else
+                OldTransparency = Item[Property]
+            end
+
+            local Token = { Old = OldTransparency }
+            States[Property] = Token
+
             Item[Property] = Visibility and 1 or OldTransparency
 
             local NewTween = Tween:Create(Item, TweenInfo.new(Speed or Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction), {
                 [Property] = Visibility and OldTransparency or 1
             }, true)
 
-            Library:Connect(NewTween.Tween.Completed, function()
+            Token.Tween = NewTween.Tween
+
+            NewTween.Tween.Completed:Once(function()
+                if States[Property] ~= Token then
+                    return -- этот фейд уже перебит новым, ничего не трогаем
+                end
+
                 if not Visibility then 
                     task.wait()
+                    if States[Property] ~= Token then
+                        return
+                    end
                     Item[Property] = OldTransparency
                 end
+
+                States[Property] = nil
             end)
 
             return NewTween
@@ -625,6 +693,10 @@ end
             }
 
             setmetatable(NewItem, Instances)
+
+            if NewItem.Instance:IsA("GuiObject") then
+                NewItem.Instance.BorderSizePixel = 0
+            end
 
             for Property, Value in NewItem.Properties do
                 NewItem.Instance[Property] = Value
@@ -743,10 +815,12 @@ end
             end
         
             local InputChanged
+            local DragInput
         
             self:Connect("InputBegan", function(Input)
                 if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                     Dragging = true
+                    DragInput = Input
                     DragStart = Input.Position
                     StartPosition = Gui.Position
         
@@ -767,10 +841,10 @@ end
             end)
         
             Library:Connect(UserInputService.InputChanged, function(Input)
-                if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                    if Dragging then
-                        Set(Input)
-                    end
+                if not Dragging then return end
+                if Input.UserInputType == Enum.UserInputType.MouseMovement
+                    or (Input.UserInputType == Enum.UserInputType.Touch and Input == DragInput) then
+                    Set(Input)
                 end
             end)
         
@@ -784,16 +858,38 @@ end
 
             local Gui = self.Instance
 
+            local HasTouch = UserInputService.TouchEnabled
+
             local Resizing = false 
             local CurrentSide = nil
+            local ResizeInput = nil
 
-            local StartMouse = nil 
+            local StartPointer = nil 
             local StartPosition = nil 
             local StartSize = nil
             
-            local EdgeThickness = IsMobile and 14 or 6
+            local EdgeThickness = HasTouch and 16 or 6
+            local CornerSize = HasTouch and 38 or 16
+            -- на тач-устройствах боковые грани начинаются под шапкой: шапка = зона перетаскивания
+            local HeaderHeight = HasTouch and 58 or 0
+            local TabsWidth = 225 -- LeftTabs торчит влево от MainFrame
 
-            local MakeEdge = function(Name, Position, Size)
+            local MenuScale = function()
+                local Value = Library.GetMenuScale and Library.GetMenuScale() or 1
+                if type(Value) ~= "number" or Value <= 0 then
+                    Value = 1
+                end
+                return Value
+            end
+
+            local Limits = function(S)
+                local Area = GetScreenArea()
+                local MaxW = math.max(Minimum.X, math.min(Maximum.X, Area.X / S - TabsWidth - 8))
+                local MaxH = math.max(Minimum.Y, math.min(Maximum.Y, Area.Y / S - 8))
+                return MaxW, MaxH, Area
+            end
+
+            local MakeEdge = function(Position, Size, ZIndex)
                 local Button = Instances:Create("TextButton", {
                     Name = "\0",
                     Size = Size,
@@ -804,59 +900,71 @@ end
                     BorderSizePixel = 0,
                     AutoButtonColor = false,
                     Parent = Gui,
-                    ZIndex = 99999,
+                    ZIndex = ZIndex or 99999,
                 })  Button:AddToTheme({BackgroundColor3 = "Accent"})
 
                 return Button
             end
 
             local Edges = {
-                {Button = MakeEdge(
-                    "Left", 
-                    UDim2New(0, 0, 0, 0), 
-                    UDim2New(0, EdgeThickness, 1, 0)), 
-                    Side = "L"
-                },
-
-                {Button = MakeEdge(
-                    "Right", 
-                    UDim2New(1, -EdgeThickness, 0, 0), 
-                    UDim2New(0, EdgeThickness, 1, 0)), 
-                    Side = "R"
-                },
-
-                {Button = MakeEdge(
-                    "Top", UDim2New(0, 0, 0, 0), 
-                    UDim2New(1, 0, 0, EdgeThickness)), 
-                    Side = "T"
-                },
-
-                {Button = MakeEdge(
-                    "Bottom", 
-                    UDim2New(0, 0, 1, -EdgeThickness), 
-                    UDim2New(1, 0, 0, EdgeThickness)), 
-                    Side = "B"
-                },
+                {Button = MakeEdge(UDim2New(0, 0, 0, HeaderHeight), UDim2New(0, EdgeThickness, 1, -HeaderHeight)), Side = "L"},
+                {Button = MakeEdge(UDim2New(1, -EdgeThickness, 0, HeaderHeight), UDim2New(0, EdgeThickness, 1, -HeaderHeight)), Side = "R"},
+                {Button = MakeEdge(UDim2New(0, 0, 1, -EdgeThickness), UDim2New(1, 0, 0, EdgeThickness)), Side = "B"},
             }
 
-            local BeginResizing = function(Side)
+            -- верхняя грань только на ПК: на телефоне верх = зона перетаскивания окна
+            if not HasTouch then
+                TableInsert(Edges, {Button = MakeEdge(UDim2New(0, 0, 0, 0), UDim2New(1, 0, 0, EdgeThickness)), Side = "T"})
+            end
+
+            -- угловая ручка (правый нижний угол): диагональный ресайз, удобно пальцем
+            local Corner = MakeEdge(UDim2New(1, -CornerSize, 1, -CornerSize), UDim2New(0, CornerSize, 0, CornerSize), 100000)
+            TableInsert(Edges, {Button = Corner, Side = "RB"})
+
+            if HasTouch then
+                for _, Dot in {{-5, -5}, {-13, -5}, {-5, -13}} do
+                    Instances:Create("Frame", {
+                        Parent = Corner.Instance,
+                        Name = "\0",
+                        AnchorPoint = Vector2New(1, 1),
+                        Position = UDim2New(1, Dot[1], 1, Dot[2]),
+                        Size = UDim2New(0, 4, 0, 4),
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 0.35,
+                        BackgroundColor3 = FromRGB(166, 147, 243),
+                        ZIndex = 100001,
+                    }):AddToTheme({BackgroundColor3 = "Accent"})
+                end
+            end
+
+            local GetPointer = function()
+                if ResizeInput and ResizeInput.UserInputType == Enum.UserInputType.Touch then
+                    return Vector2New(ResizeInput.Position.X, ResizeInput.Position.Y)
+                end
+
+                return UserInputService:GetMouseLocation()
+            end
+
+            local BeginResizing = function(Side, Input)
                 Resizing = true 
                 CurrentSide = Side 
+                ResizeInput = Input
 
-                StartMouse = UserInputService:GetMouseLocation()
+                StartPointer = GetPointer()
 
                 -- store offsets, not absolute screen pos
                 StartPosition = Vector2New(Gui.Position.X.Offset, Gui.Position.Y.Offset)
                 StartSize = Vector2New(Gui.Size.X.Offset, Gui.Size.Y.Offset)
                 
                 for Index, Value in Edges do 
-                    Value.Button:Tween(nil, {BackgroundTransparency = (Value.Side == Side) and 0 or 1})
+                    Value.Button:Tween(nil, {BackgroundTransparency = (Value.Side == Side) and 0.35 or 1})
                 end
             end
 
             local EndResizing = function()
                 Resizing = false 
                 CurrentSide = nil
+                ResizeInput = nil
 
                 for Index, Value in Edges do 
                     Value.Button.Instance.BackgroundTransparency = 1
@@ -865,86 +973,86 @@ end
 
             for Index, Value in Edges do 
                 Value.Button:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        BeginResizing(Value.Side)
+                    if Input.UserInputType == Enum.UserInputType.MouseButton1 
+                        or Input.UserInputType == Enum.UserInputType.Touch then
+                        BeginResizing(Value.Side, Input)
                     end
                 end)
             end
 
             Library:Connect(UserInputService.InputEnded, function(Input)
-                if Input.UserInputType == Enum.UserInputType.MouseButton1 then
-                    if Resizing then
-                        EndResizing()
-                    end
+                if not Resizing then
+                    return
+                end
+
+                if Input == ResizeInput 
+                    or (Input.UserInputType == Enum.UserInputType.MouseButton1 
+                        and ResizeInput and ResizeInput.UserInputType == Enum.UserInputType.MouseButton1) then
+                    EndResizing()
                 end
             end)
 
+            -- вписываем окно в экран (поворот телефона, смена UI Scale)
+            local Fit = function(ScaleOverride)
+                if not Gui or not Gui.Parent then 
+                    return 
+                end
+
+                local S = ScaleOverride or MenuScale()
+                local MaxW, MaxH, Area = Limits(S)
+
+                local w = MathClamp(Gui.Size.X.Offset, Minimum.X, MaxW)
+                local h = MathClamp(Gui.Size.Y.Offset, Minimum.Y, MaxH)
+
+                -- позиция в offset-координатах (после SetCenter якорь 0,0)
+                if Gui.Position.X.Scale == 0 and Gui.Position.Y.Scale == 0 then
+                    local MinX = TabsWidth * S + 4
+                    local x = MathClamp(Gui.Position.X.Offset, MinX, math.max(MinX, Area.X - w * S - 4))
+                    local y = MathClamp(Gui.Position.Y.Offset, 4, math.max(4, Area.Y - h * S - 4))
+                    Gui.Position = UDim2FromOffset(x, y)
+                end
+
+                Gui.Size = UDim2FromOffset(w, h)
+            end
+
+            Library.FitWindow = Fit
             Library:Connect(Camera:GetPropertyChangedSignal("ViewportSize"), function()
-    local V = Camera.ViewportSize
-    local F = Gui                       -- <<< вместо Items["MainFrame"].Instance
-    if not F or not F.Parent then return end
-    F.Size = UDim2New(0,
-        math.min(F.Size.X.Offset, V.X - 32), 0,
-        math.min(F.Size.Y.Offset, V.Y - 32))
-    F.Position = UDim2New(0.5, MathClamp(F.Position.X.Offset, -V.X/3, V.X/3),
-                          0.5, MathClamp(F.Position.Y.Offset, -V.Y/3, V.Y/3))
-end)
+                Fit()
+            end)
 
             Library:Connect(RunService.RenderStepped, function()
                 if not Resizing or not CurrentSide then 
                     return 
                 end
 
-                local MouseLocation = UserInputService:GetMouseLocation()
-                local dx = MouseLocation.X - StartMouse.X
-                local dy = MouseLocation.Y - StartMouse.Y
+                local Pointer = GetPointer()
+                local S = MenuScale()
+                local MaxW, MaxH = Limits(S)
+
+                -- размер окна задаётся в "масштабированных" единицах, а палец двигается в экранных
+                local dx = (Pointer.X - StartPointer.X)
+                local dy = (Pointer.Y - StartPointer.Y)
             
                 local x, y = StartPosition.X, StartPosition.Y
                 local w, h = StartSize.X, StartSize.Y
 
-                if CurrentSide == "L" then
-                    x = StartPosition.X + dx
-                    w = StartSize.X - dx
-
-                    if Window then
-                        Window.Left.Y = h
-                    end
-                elseif CurrentSide == "R" then
-                    w = StartSize.X + dx
-
-                    if Window then
-                        Window.Right.Y = h
-                    end
-                elseif CurrentSide == "T" then
-                    y = StartPosition.Y + dy
-                    h = StartSize.Y - dy
-
-                    if Window then
-                        Window.Top.X = w
-                    end
-                elseif CurrentSide == "B" then
-                    h = StartSize.Y + dy
-
-                    if Window then
-                        Window.Bottom.X = w
-                    end
+                if StringFind(CurrentSide, "L", 1, true) then
+                    w = MathClamp(StartSize.X - dx / S, Minimum.X, MaxW)
+                    x = StartPosition.X + (StartSize.X - w) * S
+                elseif StringFind(CurrentSide, "R", 1, true) then
+                    w = MathClamp(StartSize.X + dx / S, Minimum.X, MaxW)
                 end
-            
-                if w < Minimum.X then
-                    if CurrentSide == "L" then
-                        x = x - (Minimum.X - w)
-                    end
-                    w = Minimum.X
+
+                if StringFind(CurrentSide, "T", 1, true) then
+                    h = MathClamp(StartSize.Y - dy / S, Minimum.Y, MaxH)
+                    y = StartPosition.Y + (StartSize.Y - h) * S
+                elseif StringFind(CurrentSide, "B", 1, true) then
+                    h = MathClamp(StartSize.Y + dy / S, Minimum.Y, MaxH)
                 end
-                if h < Minimum.Y then
-                    if CurrentSide == "T" then
-                        y = y - (Minimum.Y - h)
-                    end
-                    h = Minimum.Y
-                end
-            
-                self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2FromOffset(x, y)})
-                self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2FromOffset(w, h)})
+
+                -- без твина: окно строго за пальцем/курсором
+                Gui.Position = UDim2FromOffset(x, y)
+                Gui.Size = UDim2FromOffset(w, h)
             end)
         end
 
@@ -968,7 +1076,6 @@ end)
     -- Custom font
     local CustomFont = { } do
         function CustomFont:New(Name, Weight, Style, Data)
-            -- Executor может не уметь работать с файлами - раньше тут был жёсткий краш
             if not (isfile and writefile and getcustomasset) then
                 warn("[Library] Кастомные шрифты недоступны: нет файлового API")
                 return nil
@@ -982,7 +1089,6 @@ end)
                 writefile(Data.Id, game:HttpGet(Data.Url))
             end
 
-            -- было `local Data = {...}` поверх аргумента Data: читается ужасно и легко ломается
             local FontData = {
                 name = Name,
                 faces = {
@@ -1005,15 +1111,23 @@ end)
 
         local Light = Font.new("rbxassetid://12187365364", Enum.FontWeight.Light, Enum.FontStyle.Normal)
 
+        local Bold = Font.new("rbxassetid://12187365364", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+
+        local ExtraBold = Font.new("rbxassetid://12187365364", Enum.FontWeight.ExtraBold, Enum.FontStyle.Normal)
+
         Library.Fonts = {
             ["SemiBold"] = SemiBold,
             ["Regular"] = Regular,
-            ["Light"] = Light
+            ["Light"] = Light,
+            ["Bold"] = Bold,
+            ["ExtraBold"] = ExtraBold
         }
 
         Library.Font = SemiBold      -- заголовки, названия табов, Title
 Library.FontRegular = Regular -- значения, описания, подписи слайдеров
 Library.FontLight = Light     -- SubTitle, hint-текст
+Library.FontBold = Bold       -- заголовки секций
+Library.FontHeavy = ExtraBold -- крупные заголовки карточек
     end
 
     -- ==================== SINGLE INSTANCE ====================
@@ -1093,7 +1207,6 @@ Library.UnusedHolder.Instance:SetAttribute("MeowlLibrary", true)
 
     Library.Unload = function(self)
         for Index, Value in self.Connections do 
-            -- Connection мог не успеть создаться -> раньше тут падало "attempt to index nil"
             if Value and Value.Connection then
                 pcall(function()
                     Value.Connection:Disconnect()
@@ -1134,8 +1247,6 @@ Library.UnusedHolder.Instance:SetAttribute("MeowlLibrary", true)
 
         self.Unloaded = true
 
-        -- раньше тут было `Library = nil`: все замыкания внутри библиотеки
-        -- продолжали ссылаться на неё и падали при любом событии
         if getgenv then
             getgenv().Library = nil
         end
@@ -1267,7 +1378,6 @@ end
         local Multiplier = 1 / (Float or 1)
         local Value = Number * Multiplier
 
-        -- было простое floor: слайдеры всегда занижали значение (0.99 -> 0)
         if Value >= 0 then
             return MathFloor(Value + 0.5) / Multiplier
         end
@@ -1307,7 +1417,6 @@ end
     Library.Thread = function(self, Function)
         local NewThread = coroutine.create(Function)
 
-        -- ошибки внутри потоков раньше молча проглатывались
         local Ok, Err = coroutine.resume(NewThread)
 
         if not Ok then
@@ -1343,8 +1452,6 @@ end
             Connection = nil
         }
 
-        -- было подключение внутри отдельного потока: Connection какое-то время был nil,
-        -- из-за чего Unload/Disconnect иногда падали
         NewConnection.Connection = Event:Connect(Callback)
 
         TableInsert(self.Connections, NewConnection)
@@ -1371,6 +1478,30 @@ end
         return StringFormat("flag_number_%s_%s", self.UnnamedFlags, HttpService:GenerateGUID(false))
     end
 
+    -- прозрачность по ключу темы фона (настраивается во вкладке UI)
+    Library.ElementAlpha = { ["Section Background"] = 0, ["Element"] = 0 }
+    Library.BaseAlpha = setmetatable({ }, { __mode = "k" })
+
+    Library.ApplyAlpha = function(self, Item, Key)
+        local Base = self.BaseAlpha[Item] or Item.BackgroundTransparency
+        self.BaseAlpha[Item] = Base
+
+        -- полностью прозрачные элементы не трогаем
+        if Base < 1 then
+            Item.BackgroundTransparency = Base + (1 - Base) * self.ElementAlpha[Key]
+        end
+    end
+
+    Library.SetElementAlpha = function(self, Key, Alpha)
+        self.ElementAlpha[Key] = Alpha
+
+        for _, Data in self.ThemeItems do
+            if Data.Properties.BackgroundColor3 == Key then
+                self:ApplyAlpha(Data.Item, Key)
+            end
+        end
+    end
+
     Library.AddToTheme = function(self, Item, Properties)
         Item = Item.Instance or Item 
 
@@ -1388,6 +1519,11 @@ end
             elseif type(Value) == "function" then
                 Item[Property] = Value()
             end
+        end
+
+        local Key = Properties.BackgroundColor3
+        if type(Key) == "string" and (self.ElementAlpha[Key] or 0) > 0 then
+            self:ApplyAlpha(Item, Key)
         end
 
         TableInsert(self.ThemeItems, ThemeData)
@@ -1417,7 +1553,6 @@ end
     end
 
     Library.LoadConfig = function(self, Config)
-    -- битый/пустой файл конфига раньше ронял скрипт целиком
     local Decoded
     local DecodeOk, DecodeError = pcall(function()
         Decoded = HttpService:JSONDecode(Config)
@@ -1427,6 +1562,8 @@ end
         warn("[Library] Не читается конфиг: " .. tostring(DecodeError))
         return false, DecodeError
     end
+
+    Library.LoadingConfig = true
 
     local Success, Result = Library:SafeCall(function()
         for Index, Value in Decoded do 
@@ -1451,6 +1588,8 @@ end
             Library:SafeCall(Hook)
         end
     end)
+
+    Library.LoadingConfig = false
 
     return Success, Result
 end
@@ -1545,6 +1684,22 @@ end
         return MousePosition.X >= Frame.AbsolutePosition.X and MousePosition.X <= Frame.AbsolutePosition.X + Frame.AbsoluteSize.X 
         and MousePosition.Y >= Frame.AbsolutePosition.Y and MousePosition.Y <= Frame.AbsolutePosition.Y + Frame.AbsoluteSize.Y
     end
+    Library.GetMenuScale = Library.GetMenuScale or function() return 1 end
+
+    Library.SyncPopupScale = function(self, Gui)
+        local ScaleObj = Gui:FindFirstChild("PopupScale")
+        if not ScaleObj then
+            ScaleObj = InstanceNew("UIScale")
+            ScaleObj.Name = "PopupScale"
+            ScaleObj.Parent = Gui
+        end
+
+        local Value = Library.GetMenuScale() or 1
+        if Value <= 0 then Value = 1 end
+        ScaleObj.Scale = Value
+        return Value
+    end
+
     Library.TapConnect = function(self, Object, Callback, Threshold)
         Threshold = Threshold or 10
 
@@ -1664,7 +1819,6 @@ end
         end
     end
 
-    -- UI+ : масштаб интерфейса
     Library.UIScaleMultiplier = 1
     Library.TargetScale = 1
 
@@ -1673,20 +1827,26 @@ end
     BaseTransparency = BaseTransparency or 0.6
     HoverTransparency = HoverTransparency or 0.3
 
-    -- Запоминаем исходную толщину полосы, чтобы потом её восстанавливать.
     local OriginalThickness = Instance_.ScrollBarThickness
 
     local function CanScroll()
         return Instance_.AbsoluteCanvasSize.Y > Instance_.AbsoluteWindowSize.Y + 1
     end
 
+    -- Apply only when scrollability changes: UIScale animation fires size signals and would override the fade
+    local LastState
+
     local function UpdateScrollbar()
-        if CanScroll() then
+        local State = CanScroll()
+        if State == LastState then
+            return
+        end
+        LastState = State
+
+        if State then
             Instance_.ScrollBarThickness = OriginalThickness
             Instance_.ScrollBarImageTransparency = BaseTransparency
         else
-            -- Не просто прячем прозрачностью — обнуляем саму толщину,
-            -- иначе в углу остаётся артефакт/пиксель от полосы скролла.
             Instance_.ScrollBarThickness = 0
             Instance_.ScrollBarImageTransparency = 1
         end
@@ -1742,8 +1902,6 @@ end
     end
 
     Library.UpdateText = function(self)
-        -- раньше всему тексту насильно ставился SemiBold и вся типографика
-        -- (Regular/Light) схлопывалась в од��н вес
         local Family = Library.Font.Family
 
         local function Apply(Root)
@@ -2003,7 +2161,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Saturation"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["Value"] = Instances:Create("Frame", {
@@ -2025,13 +2183,13 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Value"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Instances:Create("UICorner", {
                     Parent = Items["Palette"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["PaletteDragger"] = Instances:Create("Frame", {
@@ -2249,7 +2407,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["HEXInput"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })                
             end
 
@@ -2357,11 +2515,12 @@ end
                     Items["ColorpickerWindow"].Instance.Parent = Library.Holder.Instance
                     
                     RenderStepped = RunService.RenderStepped:Connect(function()
+                        local S = Library:SyncPopupScale(Items["ColorpickerWindow"].Instance)
                         Items["ColorpickerWindow"].Instance.Position = UDim2New(
                             0, 
                             Items["ColorpickerButton"].Instance.AbsolutePosition.X, 
                             0, 
-                            Items["ColorpickerButton"].Instance.AbsolutePosition.Y + Items["ColorpickerButton"].Instance.AbsoluteSize.Y + 5
+                            Items["ColorpickerButton"].Instance.AbsolutePosition.Y + Items["ColorpickerButton"].Instance.AbsoluteSize.Y + 5 * S
                         )
                     end)
 
@@ -2414,8 +2573,6 @@ end
                 
                 local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -2910,7 +3067,6 @@ Instances:Create("UISizeConstraint", {
     MaxSize = Vector2New(MaxNotifWidth, math.huge)
 })
 
-                -- UI+ : обводка уведомления в цвет темы
                 Instances:Create("UIStroke", {
                     Parent = Items["Notification"].Instance,
                     Name = "\0",
@@ -3084,6 +3240,25 @@ Instances:Create("UISizeConstraint", {
             end)
         end
 
+        Library.Upper = function(self, Text)
+            Text = tostring(Text or "")
+            local Ok, Result = pcall(function()
+                local Out = { }
+                for _, Code in utf8.codes(Text) do
+                    if Code >= 0x430 and Code <= 0x44F then
+                        Code = Code - 0x20
+                    elseif Code == 0x451 then
+                        Code = 0x401
+                    elseif Code >= 97 and Code <= 122 then
+                        Code = Code - 32
+                    end
+                    Out[#Out + 1] = utf8.char(Code)
+                end
+                return table.concat(Out)
+            end)
+            return Ok and Result or string.upper(Text)
+        end
+
         Library.Window = function(self, Data)
             Data = Data or { }
 
@@ -3105,7 +3280,7 @@ Instances:Create("UISizeConstraint", {
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
                     AnchorPoint = Vector2New(0.5, 0.5),
-                    BackgroundTransparency = 1, -- НАВСЕГДА прозрачный, фон рисует BackgroundHolder
+                    BackgroundTransparency = 1,
                     Position = UDim2New(0.5, 0, 0.5, 0),
                     Size = UDim2New(0, 860, 0, 590),
                     ZIndex = 2,
@@ -3132,12 +3307,9 @@ Instances:Create("UISizeConstraint", {
 Instances:Create("UICorner", {
     Parent = Items["BackgroundHolder"].Instance,
     Name = "\0",
-    CornerRadius = UDimNew(0, 10)
+    CornerRadius = UDimNew(0, 14)
 })
 
--- Постоянная подложка цвета темы.
--- Она теперь ЕДИНСТВЕННЫЙ источник фона окна — MainFrame и LeftTabs
--- больше никогда не закрашивают себя сами (см. патчи 1 и 2).
 Items["DefaultBackdrop"] = Instances:Create("Frame", {
     Parent = Items["BackgroundHolder"].Instance,
     Name = "DefaultBackdrop",
@@ -3152,11 +3324,10 @@ Items["DefaultBackdrop"] = Instances:Create("Frame", {
 Instances:Create("UICorner", {
     Parent = Items["DefaultBackdrop"].Instance,
     Name = "\0",
-    CornerRadius = UDimNew(0, 10)
+    CornerRadius = UDimNew(0, 14)
 })
 
                                                 
-                -- ==================== UI+ : мягкая тень окна ====================
                 Items["Shadow"] = Instances:Create("ImageLabel", {
                     Parent = Items["MainFrame"].Instance,
                     Name = "\0",
@@ -3181,13 +3352,10 @@ Instances:Create("UICorner", {
                     Name = "\0",
                     Color = FromRGB(59, 130, 246),
                     Thickness = 1,
-                    Transparency = 0.6,
+                    Transparency = 0.2,
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-                }):AddToTheme({Color = "Accent"})
+                }):AddToTheme({Color = "Outline"})
 
-                -- ==================== UI+ : ЕДИНЫЙ UIScale ====================
-                -- Раньше на телефоне висело два UIScale сразу (мобильный и "OpenScale"
-                -- от анимации открытия) - они дрались и масштаб прыгал.
                 Library.UIScaleMultiplier = Library.UIScaleMultiplier or 1
 
                 local function BaseScale()
@@ -3206,6 +3374,11 @@ Instances:Create("UICorner", {
 
                 Library.TargetScale = BaseScale() * Library.UIScaleMultiplier
 
+                -- текущий (в т.ч. посреди анимации) масштаб меню - для всплывающих окон
+                Library.GetMenuScale = function()
+                    return Items["Scale"].Instance.Scale
+                end
+
                 function Library:ApplyUIScale(Multiplier)
                     Library.UIScaleMultiplier = Multiplier or Library.UIScaleMultiplier or 1
                     Library.TargetScale = BaseScale() * Library.UIScaleMultiplier
@@ -3214,6 +3387,11 @@ Instances:Create("UICorner", {
                         TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
                         {Scale = Library.TargetScale}
                     )
+
+                    -- окно могло перестать влезать в экран с новым масштабом
+                    if Library.FitWindow then
+                        Library.FitWindow(Library.TargetScale)
+                    end
                 end
 
                 Library:Connect(Camera:GetPropertyChangedSignal("ViewportSize"), function()
@@ -3230,7 +3408,7 @@ local DefH = math.clamp(math.floor(V.Y * 0.75), 420, 600)
 Items["MainFrame"]:MakeResizeable(
     Vector2New(IsMobile and 460 or 650, IsMobile and 380 or 520),
     Vector2New(MaxW, MaxH),
-    Window -- было OriginalSizes: такой переменной не существует, туда уходил nil
+    Window
 )
 Items["MainFrame"].Instance.Size = UDim2New(0, DefW, 0, DefH)
                                                 
@@ -3243,9 +3421,9 @@ Items["MainFrame"].Instance.Size = UDim2New(0, DefW, 0, DefH)
     Visible = true,
     BorderColor3 = FromRGB(0, 0, 0),
     AnchorPoint = Vector2New(1, 0),
-    BackgroundTransparency = 0.55,        -- было 1: теперь такая же "тень", как у Content
+    BackgroundTransparency = 0.82,
 Position = UDim2New(0, -6, 0, 6),     -- отступ 6px справа и 6px сверху
-Size = UDim2New(0, 213, 1, -12),      -- было (0, 225, 1, 0): 225 -6 слева -6 справа, высота -12
+Size = UDim2New(0, 213, 1, -12),
     ZIndex = 2,
     BorderSizePixel = 0,
     BackgroundColor3 = FromRGB(27, 25, 29),
@@ -3269,67 +3447,119 @@ Size = UDim2New(0, 213, 1, -12),      -- было (0, 225, 1, 0): 225 -6 сле�
                 local Dragging = false 
                 local DragStart
                 local StartPosition 
+                local DragInput
     
                 local Set = function(Input)
-    local DragDelta = Input.Position - DragStart
-    local V = Camera.ViewportSize
-    local Abs = Gui.AbsoluteSize
-    -- не даём утащить окно дальше, чем на 80% за край
-    local TargetX = StartPosition.X.Offset + DragDelta.X
-    local TargetY = StartPosition.Y.Offset + DragDelta.Y
-    local LimX = (V.X - Abs.X * 0.4) / 2
-    local LimY = (V.Y - Abs.Y * 0.4) / 2
-    TargetX = MathClamp(TargetX, -LimX, LimX)
-    TargetY = MathClamp(TargetY, -LimY, LimY)
+                    local DragDelta = Input.Position - DragStart
+                    local Area = GetScreenArea()
+                    local S = Library.GetMenuScale and Library.GetMenuScale() or 1
+                    local Abs = Gui.AbsoluteSize
+                    local TabsOut = 225 * S -- LeftTabs торчит слева от окна
+                    local Keep = 60         -- сколько пикселей окна обязано остаться на экране
 
-    if IsMobile then
-        -- без твина: 1-в-1 за пальцем, никакого «резинового» ощущения
-        Gui.Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
-    else
-        Items["MainFrame"]:Tween(
-            TweenInfo.new(0.08, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-            {Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)}
-        )
-    end
-end
-    
-                Items["MainFrame"]:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                        Dragging = true
-    
-                        DragStart = Input.Position
-                        StartPosition = Gui.Position
-    
-                        Input.Changed:Connect(function()
-                            if Input.UserInputState == Enum.UserInputState.End then
-                                Dragging = false
-                            end
-                        end)
-                    end
-                end)
+                    local TargetX = StartPosition.X.Offset + DragDelta.X
+                    local TargetY = StartPosition.Y.Offset + DragDelta.Y
+                    local MinX = Keep - Abs.X
+                    TargetX = MathClamp(TargetX, MinX, math.max(MinX, Area.X - Keep + TabsOut))
+                    TargetY = MathClamp(TargetY, 0, math.max(0, Area.Y - Keep))
 
-                Items["LeftTabs"]:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                        Dragging = true
-    
-                        DragStart = Input.Position
-                        StartPosition = Gui.Position
-    
-                        Input.Changed:Connect(function()
-                            if Input.UserInputState == Enum.UserInputState.End then
-                                Dragging = false
-                            end
-                        end)
+                    if IsMobile then
+                        -- без твина: 1-в-1 за пальцем, никакого «резинового» ощущения
+                        Gui.Position = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
+                    else
+                        local Target = UDim2New(StartPosition.X.Scale, TargetX, StartPosition.Y.Scale, TargetY)
+
+                        Window.DragTween = Items["MainFrame"]:Tween(
+                            TweenInfo.new(0.08, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+                            {Position = Target}
+                        )
+                        Window.DragTarget = Target
                     end
-                end)
+                end
+
+                local function BeginDrag(Input)
+                    if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
+                        return
+                    end
+
+                    -- свёрнутое (или ещё растворяющееся) окно не таскаем
+                    if Window.Minimized then
+                        return
+                    end
+
+                    Dragging = true
+                    DragInput = Input
+                    DragStart = Input.Position
+                    StartPosition = Gui.Position
+
+                    local Conn
+                    Conn = Input.Changed:Connect(function()
+                        if Input.UserInputState == Enum.UserInputState.End then
+                            if DragInput == Input then
+                                Dragging = false
+                                DragInput = nil
+                            end
+                            Conn:Disconnect()
+                        end
+                    end)
+                end
+
+                -- тянуть "где угодно" можно только мышкой; палец сюда не допускается
+                local function BeginDragMouseOnly(Input)
+                    if Input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+                        return
+                    end
+
+                    BeginDrag(Input)
+                end
+
+                if UserInputService.TouchEnabled then
+                    Items["DragHandle"] = Instances:Create("Frame", {
+                        Parent = Items["MainFrame"].Instance,
+                        Name = "\0",
+                        Active = true,
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                        Position = UDim2New(0, 0, 0, 0),
+                        Size = UDim2New(1, -120, 0, 55), -- справа место под шестерёнку и крестик
+                        ZIndex = 3
+                    })
+
+                    Items["DragHandle"]:Connect("InputBegan", BeginDrag)
+                end
+
+                if not IsMobile then
+                    Items["MainFrame"]:Connect("InputBegan", BeginDragMouseOnly)
+                    Items["LeftTabs"]:Connect("InputBegan", BeginDragMouseOnly)
+                end
     
                 Library:Connect(UserInputService.InputChanged, function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                        if Dragging then
-                            Set(Input)
-                        end
+                    if not Dragging or Window.Minimized then return end
+                    if Input.UserInputType == Enum.UserInputType.MouseMovement
+                        or (Input.UserInputType == Enum.UserInputType.Touch and Input == DragInput) then
+                        Set(Input)
                     end
                 end)
+
+                -- обрывает перетаскивание окна и доводит недоигранный твин до конца сразу,
+                -- чтобы окно не доезжало пару пикселей уже после сворачивания
+                function Window:StopDrag()
+                    Dragging = false
+                    DragInput = nil
+
+                    local Active = Window.DragTween and Window.DragTween.Tween
+
+                    if Active and Active.PlaybackState == Enum.PlaybackState.Playing then
+                        pcall(function() Active:Cancel() end)
+
+                        if Window.DragTarget then
+                            Gui.Position = Window.DragTarget
+                        end
+                    end
+
+                    Window.DragTween = nil
+                    Window.DragTarget = nil
+                end
 
                 if IsMobile then
                     Items["FloatingButton"] = Instances:Create("TextButton", {
@@ -3356,12 +3586,18 @@ end
         
                     local Set = function(Input)
                         local DragDelta = Input.Position - DragStart
-                        Items["FloatingButton"]:Tween(TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(StartPosition.X.Scale, StartPosition.X.Offset + DragDelta.X, StartPosition.Y.Scale, StartPosition.Y.Offset + DragDelta.Y)})
+                        local Area = GetScreenArea()
+                        local NewX = MathClamp(StartPosition.X.Offset + DragDelta.X, 0, math.max(0, Area.X - 56))
+                        local NewY = MathClamp(StartPosition.Y.Offset + DragDelta.Y, 0, math.max(0, Area.Y - 56))
+                        Items["FloatingButton"]:Tween(TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(StartPosition.X.Scale, NewX, StartPosition.Y.Scale, NewY)})
                     end
         
+                    local DragInput
+
                     Items["FloatingButton"]:Connect("InputBegan", function(Input)
                         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                             Dragging = true
+                            DragInput = Input
         
                             DragStart = Input.Position
                             StartPosition = Gui.Position
@@ -3374,32 +3610,26 @@ end
                         end
                     end)
 
-                                                    Instances:Create("UICorner", {
-    Parent = Items["FloatingButton"].Instance, Name = "\0",
-    CornerRadius = UDimNew(1, 0)
-})
+                    Instances:Create("UICorner", {
+                        Parent = Items["FloatingButton"].Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(1, 0)
+                    })
 
-Instances:Create("UIStroke", {
-    Parent = Items["FloatingButton"].Instance, Name = "\0",
-    Thickness = 1, Transparency = 0.55,
-    Color = Library.Theme.Accent, ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-}):AddToTheme({Color = "Accent"})
-
-Instances:Create("ImageLabel", {
-    Parent = Items["FloatingButton"].Instance, Name = "\0",
-    Image = Library:ResolveImage(Window.Logo),
-    Size = UDim2New(0, 26, 0, 26),
-    Position = UDim2New(0.5, 0, 0.5, 0),
-    AnchorPoint = Vector2New(0.5, 0.5),
-    BackgroundTransparency = 1, ZIndex = 128,
-    ImageTransparency = 0.1
-})
+                    Instances:Create("UIStroke", {
+                        Parent = Items["FloatingButton"].Instance,
+                        Name = "\0",
+                        Thickness = 1,
+                        Transparency = 0.55,
+                        Color = Library.Theme.Accent,
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    }):AddToTheme({Color = "Accent"})
         
                     Library:Connect(UserInputService.InputChanged, function(Input)
-                        if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                            if Dragging then
-                                Set(Input)
-                            end
+                        if not Dragging then return end
+                        if Input.UserInputType == Enum.UserInputType.MouseMovement
+                            or (Input.UserInputType == Enum.UserInputType.Touch and Input == DragInput) then
+                            Set(Input)
                         end
                     end)
 
@@ -3417,17 +3647,7 @@ Instances:Create("ImageLabel", {
                         BackgroundColor3 = FromRGB(255, 255, 255)
                     })
         
-                    Instances:Create("UICorner", {
-                        Parent = Items["FloatingButton"].Instance,
-                        CornerRadius = UDimNew(1, 0)
-                    }) 
-
-                                                    Instances:Create("UICorner", {
-    Parent = Items["FloatingButton"].Instance,
-    CornerRadius = UDimNew(1, 0)
-})
-                                                    
-                                                end
+                end
 
                 Items["PagePlaceholder"] = Instances:Create("Frame", {
                     Parent = Items["MainFrame"].Instance,
@@ -3445,193 +3665,206 @@ Instances:Create("ImageLabel", {
                 Instances:Create("UIListLayout", {
                     Parent = Items["LeftTabs"].Instance,
                     Name = "\0",
-                    Padding = UDimNew(0, 12),
+                    Padding = UDimNew(0, 4),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })
                 
                 Instances:Create("UIPadding", {
                     Parent = Items["LeftTabs"].Instance,
                     Name = "\0",
-                    PaddingTop = UDimNew(0, 15),
-                    PaddingBottom = UDimNew(0, 15),
+                    PaddingTop = UDimNew(0, 10),
+                    PaddingBottom = UDimNew(0, 16),
                     PaddingRight = UDimNew(0, 12),
                     PaddingLeft = UDimNew(0, 12)
                 })
 
-                Items["LeftTabs"]:AddToTheme({ScrollBarImageColor3 = "Accent", BackgroundColor3 = "Background"})
+                Items["LeftTabs"]:AddToTheme({ScrollBarImageColor3 = "Accent", BackgroundColor3 = "Background 2"})
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["LeftTabs"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.35,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = "Outline"})
 
 Library:AutoHideScrollbar(Items["LeftTabs"], 0.6, 0.3)
-                                                                                                     -- ==================== УЛУЧШЕННАЯ CATEGORY SYSTEM ====================
+-- ==================== CATEGORY SYSTEM ====================
 Window.Categories = {}
 
 function Window:Category(Name)
+    local TAB_HEIGHT = 48
+    local TAB_PADDING = 8
+    local OpenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
     local Category = {
         Name = Name,
         Open = true,
         Elements = {},
-        Frame = nil,
-        ContentFrame = nil,
-        _debounce = false, -- флаг кулдауна
     }
 
-    local CategoryFrame = Instances:Create("Frame", {
+    local Holder = Instances:Create("Frame", {
         Parent = Items["LeftTabs"].Instance,
         Name = "\0",
         BackgroundTransparency = 1,
-        Size = UDim2New(1, 0, 0, 42),
         BorderSizePixel = 0,
+        Size = UDim2New(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
         ZIndex = 2
     })
 
-    local CategoryButton = Instances:Create("TextButton", {
-        Parent = CategoryFrame.Instance,
+    Instances:Create("UIListLayout", {
+        Parent = Holder.Instance,
         Name = "\0",
-        Text = "   " .. Name,
-        FontFace = Library.Font,
-        TextColor3 = FromRGB(255, 255, 255),
-        TextSize = Library.TextSize.Medium,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        BackgroundTransparency = 1,
-        Size = UDim2New(1, -45, 0, 42),
-        ZIndex = 3,
-    }) CategoryButton:AddToTheme({TextColor3 = "Text"})
-
-    local CollapseButton = Instances:Create("TextButton", {
-        Parent = CategoryFrame.Instance,
-        Name = "\0",
-        Text = "▲",
-        FontFace = Library.Font,
-        TextColor3 = FromRGB(200, 200, 200),
-        TextSize = Library.TextSize.Large,
-        BackgroundTransparency = 1,
-        Size = UDim2New(0, 30, 0, 42),
-        Position = UDim2New(1, -35, 0, 0),
-        ZIndex = 3,
+        Padding = UDimNew(0, 6),
+        SortOrder = Enum.SortOrder.LayoutOrder
     })
 
-    Category.Frame = CategoryFrame
-    Category.CollapseButton = CollapseButton
-    Category.Button = CategoryButton
+    Instances:Create("UIPadding", {
+        Parent = Holder.Instance,
+        Name = "\0",
+        PaddingTop = UDimNew(0, 14),
+        PaddingBottom = UDimNew(0, 4)
+    })
+
+    local Header = Instances:Create("TextButton", {
+        Parent = Holder.Instance,
+        Name = "\0",
+        Text = "",
+        AutoButtonColor = false,
+        BackgroundColor3 = FromRGB(23, 25, 31),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Size = UDim2New(1, 0, 0, 24),
+        LayoutOrder = 1,
+        ZIndex = 2
+    })  Header:AddToTheme({BackgroundColor3 = "Section Background 2"})
+
+    Instances:Create("UICorner", {
+        Parent = Header.Instance,
+        Name = "\0",
+        CornerRadius = UDimNew(0, 5)
+    })
+
+    local HeaderText = Instances:Create("TextLabel", {
+        Parent = Header.Instance,
+        Name = "\0",
+        FontFace = Library.FontBold or Library.Font,
+        Text = Library:Upper(Name),
+        TextColor3 = FromRGB(240, 240, 240),
+        TextTransparency = 0.55,
+        TextSize = Library.TextSize.Small - 1,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2New(0, 0.5),
+        Position = UDim2New(0, 10, 0.5, 0),
+        Size = UDim2New(1, -36, 0, 15),
+        ZIndex = 3
+    })  HeaderText:AddToTheme({TextColor3 = "Text"})
+
+    local Arrow = Instances:Create("ImageLabel", {
+        Parent = Header.Instance,
+        Name = "\0",
+        Image = "rbxassetid://123317177279443",
+        ImageColor3 = FromRGB(141, 141, 150),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2New(1, 0.5),
+        Position = UDim2New(1, -8, 0.5, 0),
+        Size = UDim2New(0, 10, 0, 5),
+        ImageTransparency = 0.4,
+        Rotation = 0,
+        ZIndex = 3
+    })
+
+    local Content = Instances:Create("Frame", {
+        Parent = Holder.Instance,
+        Name = "\0",
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Size = UDim2New(1, 0, 0, 0),
+        LayoutOrder = 2,
+        Visible = false,
+        ZIndex = 2
+    })
+
+    Instances:Create("UIListLayout", {
+        Parent = Content.Instance,
+        Name = "\0",
+        Padding = UDimNew(0, TAB_PADDING),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    })
+
+    Category.Frame = Holder
+    Category.Button = Header
+    Category.CollapseButton = Arrow
+    Category.Content = Content
 
     TableInsert(Window.Categories, Category)
 
-    local COOLDOWN = 0.5
-
-    local function AnimatePage(Category, Page, staggerDelay)
-        if not Page or not Page.TabButton then return end
-
-        local Tab = Page.TabButton
-        local tabInst = Tab.Instance
-        if not tabInst or not tabInst.Parent then return end
-
-        Page._animToken = (Page._animToken or 0) + 1
-        local myToken = Page._animToken
-
-        if staggerDelay and staggerDelay > 0 then
-            task.wait(staggerDelay)
-            if Page._animToken ~= myToken then return end
+    local function ContentHeight()
+        local Count = #Category.Elements
+        if Count == 0 then
+            return 0
         end
+        return Count * TAB_HEIGHT + (Count - 1) * TAB_PADDING
+    end
 
+    local Token = 0
+
+    function Category:Refresh()
         if Category.Open then
-            tabInst.Visible = true
+            Content.Instance.Visible = #Category.Elements > 0
+            Content.Instance.Size = UDim2New(1, 0, 0, ContentHeight())
+        end
+    end
 
-            tabInst.Size = UDim2New(1, 0, 0, 0)
-            local originalPos = tabInst.Position
-            tabInst.Position = originalPos + UDim2New(0, -8, 0, 0)
+    function Category:AddPage(Page)
+        TableInsert(Category.Elements, Page)
+        local TabInst = Page.TabButton and Page.TabButton.Instance
+        if TabInst then
+            TabInst.LayoutOrder = #Category.Elements
+            TabInst.Parent = Content.Instance
+        end
+        Category:Refresh()
+    end
 
-            local targetTransparency = Page.Active and 0.25 or 1
-            local growInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-            local fadeInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    function Category:SetOpen(Bool)
+        Category.Open = Bool
+        Token = Token + 1
+        local MyToken = Token
 
-            pcall(function()
-                Tween:Create(Tab, growInfo, {
-                    BackgroundTransparency = targetTransparency,
-                    Size = UDim2New(1, 0, 0, 42),
-                    Position = originalPos
-                })
-            end)
+        Arrow:Tween(OpenInfo, {Rotation = Bool and 0 or -90})
+        HeaderText:Tween(OpenInfo, {TextTransparency = Bool and 0.55 or 0.7})
 
-            pcall(function()
-                for _, desc in ipairs(tabInst:GetDescendants()) do
-                    if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-                        Tween:Create(desc, fadeInfo, { TextTransparency = 0 })
-                    elseif desc:IsA("ImageLabel") or desc:IsA("ImageButton") then
-                        Tween:Create(desc, fadeInfo, { ImageTransparency = 0 })
-                    end
-                end
-            end)
-
+        if Bool then
+            Content.Instance.Visible = #Category.Elements > 0
+            Content:Tween(OpenInfo, {Size = UDim2New(1, 0, 0, ContentHeight())})
         else
-            local shrinkInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-            local fadeInfo = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-
-            pcall(function()
-                for _, desc in ipairs(tabInst:GetDescendants()) do
-                    if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-                        Tween:Create(desc, fadeInfo, { TextTransparency = 1 })
-                    elseif desc:IsA("ImageLabel") or desc:IsA("ImageButton") then
-                        Tween:Create(desc, fadeInfo, { ImageTransparency = 1 })
-                    end
-                end
-            end)
-
-            pcall(function()
-                Tween:Create(Tab, shrinkInfo, {
-                    BackgroundTransparency = 1,
-                    Size = UDim2New(1, 0, 0, 0),
-                    Position = tabInst.Position - UDim2New(0, -8, 0, 0)
-                })
-            end)
-
-            task.delay(shrinkInfo.Time, function()
-                if Page._animToken == myToken and not Category.Open and tabInst and tabInst.Parent then
-                    tabInst.Visible = false
+            Content:Tween(OpenInfo, {Size = UDim2New(1, 0, 0, 0)})
+            task.delay(OpenInfo.Time, function()
+                if Token == MyToken and not Category.Open then
+                    Content.Instance.Visible = false
                 end
             end)
         end
     end
 
-    local function ToggleCategory()
-        if Category._debounce then return end
-        Category._debounce = true
-
-        Category.Open = not Category.Open
-
-        -- стрелочка меняется мгновенно, без анимации
-        CollapseButton.Instance.Text = Category.Open and "▲" or "▼"
-
-        local headerAlpha = Category.Open and 0 or 0.45
-        CategoryButton:Tween(TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            TextTransparency = headerAlpha
-        })
-
-        -- каскад: при открытии — сверху вниз, при закрытии — снизу вверх
-        local STAGGER_STEP = 0.03
-        local count = #Category.Elements
-
-        for i, Page in ipairs(Category.Elements) do
-            local delayIndex = Category.Open and (i - 1) or (count - i)
-            local staggerDelay = delayIndex * STAGGER_STEP
-
-            task.spawn(function()
-                local ok, err = pcall(AnimatePage, Category, Page, staggerDelay)
-                if not ok then
-                    warn("[Category] AnimatePage error: " .. tostring(err))
-                end
-            end)
-        end
-
-        local totalTime = COOLDOWN + (count * STAGGER_STEP)
-        task.delay(totalTime, function()
-            Category._debounce = false
-        end)
-    end
-
-    Library:TapConnect(CollapseButton, function()
-        ToggleCategory()
+    Header:OnHover(function()
+        HeaderText:Tween(nil, {TextTransparency = 0.25})
+        Arrow:Tween(nil, {ImageTransparency = 0})
     end)
-    Library:TapConnect(CategoryButton, function()
-        ToggleCategory()
+
+    Header:OnHoverLeave(function()
+        HeaderText:Tween(nil, {TextTransparency = Category.Open and 0.55 or 0.7})
+        Arrow:Tween(nil, {ImageTransparency = 0.4})
+    end)
+
+    Library:TapConnect(Header, function()
+        Category:SetOpen(not Category.Open)
     end)
 
     return Category
@@ -3655,7 +3888,7 @@ end
                 Items["Title"] = Instances:Create("TextLabel", {
                     Parent = Items["MainFrame"].Instance,
                     Name = "\0",
-                    FontFace = Library.Font,
+                    FontFace = Library.FontBold or Library.Font,
                     TextColor3 = FromRGB(240, 240, 240),
                     BorderColor3 = FromRGB(0, 0, 0),
                     Text = Window.Name,
@@ -3691,24 +3924,23 @@ end
     Parent = Items["MainFrame"].Instance,
     Name = "\0",
     BorderColor3 = FromRGB(0, 0, 0),
-    BackgroundTransparency = 0.55,
-    Position = UDim2New(0, 6, 0, 55),      -- было (0, 0, 0, 55): отступ 6px слева
-    Size = UDim2New(1, -12, 1, -61),       -- было (1, 0, 1, -55): -6 слева, -6 справа, -6 снизу
+    BackgroundTransparency = 0.82,
+    Position = UDim2New(0, 6, 0, 55),
+    Size = UDim2New(1, -12, 1, -61),
     ZIndex = 2,
     BorderSizePixel = 0,
     ClipsDescendants = true,               -- чтобы контент не вылезал за скругление
     BackgroundColor3 = FromRGB(27, 25, 29)
-})  Items["Content"]:AddToTheme({BackgroundColor3 = "Background"})
-
+})  Items["Content"]:AddToTheme({BackgroundColor3 = "Background 2"})
 Instances:Create("UICorner", {
     Parent = Items["Content"].Instance,
     Name = "\0",
-    CornerRadius = UDimNew(0, 8)
+    CornerRadius = UDimNew(0, 12)
 })
 
                                                 Instances:Create("UIStroke", {
     Parent = Items["Content"].Instance, Name = "\0",
-    Thickness = 1, Transparency = 0.85,
+    Thickness = 1, Transparency = 0.35,
     Color = Library.Theme.Outline,
     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 }):AddToTheme({Color = "Outline"})
@@ -3778,13 +4010,13 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                 Instances:Create("UICorner", {
                     Parent = Items["MainFrame"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 14)
                 })      
 
                 Instances:Create("UICorner", {
                     Parent = Items["LeftTabs"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 8)
+                    CornerRadius = UDimNew(0, 14)
                 })
 
                 -- Единая функция управления прозрачностью фона.
@@ -3834,87 +4066,427 @@ end
                     return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
                 end})
 
-                Items["SettingsButton"] = Instances:Create("TextButton", {
-                    Parent = Items["MainFrame"].Instance,
-                    Name = "\0",
-                    FontFace = Library.Font,
-                    TextColor3 = FromRGB(0, 0, 0),
-                    BorderColor3 = FromRGB(0, 0, 0),
-                    Text = "",
-                    AutoButtonColor = false,
-                    AnchorPoint = Vector2New(1, 0),
-                    BorderSizePixel = 0,
-                    BackgroundTransparency = 0.20000000298023224,
-                    Position = UDim2New(1, IsMobile and -58 or -52, 0, 10),
-Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
-                    ZIndex = 2,
-                    TextSize = Library.TextSize.Normal,
-                    BackgroundColor3 = FromRGB(27, 25, 29)
-                })  Items["SettingsButton"]:AddToTheme({BackgroundColor3 = "Element"})
-                
-                Instances:Create("UICorner", {
-                    Parent = Items["SettingsButton"].Instance,
-                    Name = "\0",
-                    CornerRadius = UDimNew(0, 8)
-                })
-                
-                Items["SettingsIcon"] = Instances:Create("ImageLabel", {
-                    Parent = Items["SettingsButton"].Instance,
-                    Name = "\0",
-                    ImageColor3 = FromRGB(240, 240, 240),
-                    ImageTransparency = 0.30000001192092896,
-                    BorderColor3 = FromRGB(0, 0, 0),
-                    Size = UDim2New(0, 15, 0, 14),
-                    AnchorPoint = Vector2New(0.5, 0.5),
-                    Image = "rbxassetid://122669828593160",
-                    BackgroundTransparency = 1,
-                    Position = UDim2New(0.5, 0, 0.5, 0),
-                    ZIndex = 3,
-                    BorderSizePixel = 0,
-                    BackgroundColor3 = FromRGB(255, 255, 255)
-                })  Items["SettingsIcon"]:AddToTheme({ImageColor3 = "Text"})
+                -- ===================== MINIMIZE =====================
+                -- кнопка "-" слева от крестика сворачивает окно в маленькую панель с двумя кнопками
+                local function CreateBarButton(Parent, Position, Size, ZIndexValue, Kind, Callback)
+                    local Button = Instances:Create("TextButton", {
+                        Parent = Parent,
+                        Name = "\0",
+                        Text = "",
+                        AutoButtonColor = false,
+                        AnchorPoint = Vector2New(1, 0),
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 0.2,
+                        Position = Position,
+                        Size = Size,
+                        ZIndex = ZIndexValue,
+                        BackgroundColor3 = FromRGB(27, 25, 29)
+                    })  Button:AddToTheme({BackgroundColor3 = "Element"})
 
-                Items["SettingsIconAccent"] = Instances:Create("Frame", {
-                    Parent = Items["SettingsButton"].Instance,
-                    Name = "\0",
-                    BorderColor3 = FromRGB(0, 0, 0),
-                    AnchorPoint = Vector2New(0.5, 0.5),
-                    BorderSizePixel = 0,
-                    Position = UDim2New(0.5, 0, 0.5, 0),
-                    Size = UDim2New(0, 0, 0, 0),
-                    ZIndex = 2,
-                    BackgroundTransparency = 1,
-                    BackgroundColor3 = FromRGB(255, 255, 255)
-                })
-
-                Instances:Create("UICorner", {
-                    Parent = Items["SettingsIconAccent"].Instance,
-                    Name = "\0",
-                    CornerRadius = UDimNew(0, 8)
-                })
-
-                Instances:Create("UIGradient", {
-                    Parent = Items["SettingsIconAccent"].Instance,
-                    Name = "\0",
-                    Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(255, 255, 255)), RGBSequenceKeypoint(1, FromRGB(143, 143, 143))},
-                    Rotation = -115
-                }):AddToTheme({Color = function()
-                    return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
-                end})
-
-                Items["SettingsButton"]:OnHover(function()
-                    Items["SettingsIconAccent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                        Size = UDim2New(1, 0, 1, 0),
-                        BackgroundTransparency = 0
+                    Instances:Create("UICorner", {
+                        Parent = Button.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 8)
                     })
-                end)
 
-                Items["SettingsButton"]:OnHoverLeave(function()
-                    Items["SettingsIconAccent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                    local Accent = Instances:Create("Frame", {
+                        Parent = Button.Instance,
+                        Name = "\0",
+                        AnchorPoint = Vector2New(0.5, 0.5),
+                        BorderSizePixel = 0,
+                        Position = UDim2New(0.5, 0, 0.5, 0),
                         Size = UDim2New(0, 0, 0, 0),
-                        BackgroundTransparency = 1
+                        ZIndex = ZIndexValue,
+                        BackgroundTransparency = 1,
+                        BackgroundColor3 = FromRGB(255, 255, 255)
                     })
-                end)
+
+                    Instances:Create("UICorner", {
+                        Parent = Accent.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 8)
+                    })
+
+                    Instances:Create("UIGradient", {
+                        Parent = Accent.Instance,
+                        Name = "\0",
+                        Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(255, 255, 255)), RGBSequenceKeypoint(1, FromRGB(143, 143, 143))},
+                        Rotation = -115
+                    }):AddToTheme({Color = function()
+                        return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
+                    end})
+
+                    if Kind == "Minimize" then
+                        local Dash = Instances:Create("Frame", {
+                            Parent = Button.Instance,
+                            Name = "\0",
+                            AnchorPoint = Vector2New(0.5, 0.5),
+                            BorderSizePixel = 0,
+                            BackgroundTransparency = 0.3,
+                            Position = UDim2New(0.5, 0, 0.5, 0),
+                            Size = UDim2New(0, 11, 0, 2),
+                            ZIndex = ZIndexValue + 1,
+                            BackgroundColor3 = FromRGB(240, 240, 240)
+                        })  Dash:AddToTheme({BackgroundColor3 = "Text"})
+
+                        Instances:Create("UICorner", {
+                            Parent = Dash.Instance,
+                            Name = "\0",
+                            CornerRadius = UDimNew(0, 1)
+                        })
+                    else
+                        local Icon = Instances:Create("ImageLabel", {
+                            Parent = Button.Instance,
+                            Name = "\0",
+                            ImageColor3 = FromRGB(240, 240, 240),
+                            ImageTransparency = 0.3,
+                            Size = UDim2New(0, 11, 0, 11),
+                            AnchorPoint = Vector2New(0.5, 0.5),
+                            Image = "rbxassetid://130510492706892",
+                            BackgroundTransparency = 1,
+                            Position = UDim2New(0.5, 0, 0.5, 0),
+                            ZIndex = ZIndexValue + 1,
+                            BorderSizePixel = 0
+                        })  Icon:AddToTheme({ImageColor3 = "Text"})
+                    end
+
+                    Button:OnHover(function()
+                        Accent:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            Size = UDim2New(1, 0, 1, 0),
+                            BackgroundTransparency = 0
+                        })
+                    end)
+
+                    Button:OnHoverLeave(function()
+                        Accent:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            Size = UDim2New(0, 0, 0, 0),
+                            BackgroundTransparency = 1
+                        })
+                    end)
+
+                    Library:TapConnect(Button, Callback)
+
+                    return Button
+                end
+
+                local BarButtonSize = IsMobile and 38 or 32
+                local BarPad = 6
+                local BarGripWidth = 128 -- место слева под логотип, название и перетаскивание
+                local BarGap = 8 -- такой же зазор между "-" и крестиком, как в самом окне (52 - 12 - 32)
+                local BarWidth = BarGripWidth + BarPad * 2 + BarGap + BarButtonSize * 2
+                local BarHeight = BarPad * 2 + BarButtonSize
+
+                Window.Minimized = false
+
+                local MiniBar
+                local MiniOrigin = Vector2New(0, 0)
+                local MiniDragging = false
+                local MiniShown = false
+                local MiniFadeToken = 0
+                local MiniDragStart, MiniDragPos
+
+                local function BuildMiniBar()
+                    if MiniBar then
+                        return MiniBar
+                    end
+
+                    -- корень прозрачный: в нём тень, тело панели и кнопки
+                    MiniBar = Instances:Create("Frame", {
+                        Parent = Library.Holder.Instance,
+                        Name = "\0",
+                        Visible = false,
+                        Active = true,
+                        AnchorPoint = Vector2New(1, 0),
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 1,
+                        Size = UDim2New(0, BarWidth, 0, BarHeight),
+                        ZIndex = 10
+                    })
+
+                    local MiniShadow = Instances:Create("ImageLabel", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BackgroundTransparency = 1,
+                        Image = "rbxassetid://6014261993",
+                        ImageColor3 = FromRGB(0, 0, 0),
+                        ImageTransparency = 0.42,
+                        ScaleType = Enum.ScaleType.Slice,
+                        SliceCenter = RectNew(49, 49, 450, 450),
+                        AnchorPoint = Vector2New(0.5, 0.5),
+                        Position = UDim2New(0.5, 0, 0.5, 5),
+                        Size = UDim2New(1, 44, 1, 44),
+                        ZIndex = 9,
+                        Visible = Library.Flags["WindowShadow"] ~= false,
+                        BorderSizePixel = 0
+                    })
+
+                    Library.MiniBarShadow = MiniShadow
+
+                    local Body = Instances:Create("Frame", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BorderSizePixel = 0,
+                        BackgroundTransparency = 0.15,
+                        Size = UDim2New(1, 0, 1, 0),
+                        ZIndex = 10,
+                        BackgroundColor3 = FromRGB(12, 12, 14)
+                    })  Body:AddToTheme({BackgroundColor3 = "Background"})
+
+                    Instances:Create("UICorner", {
+                        Parent = Body.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 12)
+                    })
+
+                    Instances:Create("UIStroke", {
+                        Parent = Body.Instance,
+                        Name = "\0",
+                        Thickness = 1,
+                        Transparency = 0.35,
+                        Color = Library.Theme.Outline,
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    }):AddToTheme({Color = "Outline"})
+
+                    Instances:Create("ImageLabel", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                        AnchorPoint = Vector2New(0, 0.5),
+                        Position = UDim2New(0, 12, 0.5, 0),
+                        Size = UDim2New(0, 24, 0, 24),
+                        Image = Library:ResolveImage(Window.Logo),
+                        ImageColor3 = FromRGB(255, 255, 255),
+                        ZIndex = 11
+                    })
+
+                    local MiniTitle = Instances:Create("TextLabel", {
+                        Parent = MiniBar.Instance,
+                        Name = "\0",
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                        FontFace = Library.FontBold or Library.Font,
+                        Text = Window.Name,
+                        TextColor3 = FromRGB(240, 240, 240),
+                        TextSize = Library.TextSize.Normal,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        AnchorPoint = Vector2New(0, 0.5),
+                        Position = UDim2New(0, 44, 0.5, 0),
+                        Size = UDim2New(0, BarGripWidth - 52, 0, 16),
+                        ZIndex = 11
+                    })  MiniTitle:AddToTheme({TextColor3 = "Text"})
+
+                    -- слева "-" (развернуть), справа крестик
+                    CreateBarButton(MiniBar.Instance, UDim2New(1, -(BarPad + BarGap + BarButtonSize), 0, BarPad),
+                        UDim2New(0, BarButtonSize, 0, BarButtonSize), 11, "Minimize", function()
+                            Window:Restore()
+                        end)
+
+                    CreateBarButton(MiniBar.Instance, UDim2New(1, -BarPad, 0, BarPad),
+                        UDim2New(0, BarButtonSize, 0, BarButtonSize), 11, "Close", function()
+                            Library:Unload()
+                        end)
+
+                    -- панель можно перетаскивать за свободное место
+                    MiniBar:Connect("InputBegan", function(Input)
+                        if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
+                            return
+                        end
+
+                        MiniDragging = true
+                        MiniDragStart = Vector2New(Input.Position.X, Input.Position.Y)
+                        MiniDragPos = Vector2New(MiniBar.Instance.Position.X.Offset, MiniBar.Instance.Position.Y.Offset)
+
+                        Input.Changed:Connect(function()
+                            if Input.UserInputState == Enum.UserInputState.End then
+                                MiniDragging = false
+                            end
+                        end)
+                    end)
+
+                    Library:Connect(UserInputService.InputChanged, function(Input)
+                        if not MiniDragging or not MiniBar then
+                            return
+                        end
+
+                        if Input.UserInputType ~= Enum.UserInputType.MouseMovement and Input.UserInputType ~= Enum.UserInputType.Touch then
+                            return
+                        end
+
+                        local Delta = Vector2New(Input.Position.X, Input.Position.Y) - MiniDragStart
+                        local Area = GetScreenArea()
+                        local S = Library:SyncPopupScale(MiniBar.Instance)
+
+                        local X = MathClamp(MiniDragPos.X + Delta.X, BarWidth * S, math.max(BarWidth * S, Area.X))
+                        local Y = MathClamp(MiniDragPos.Y + Delta.Y, 0, math.max(0, Area.Y - BarHeight * S))
+
+                        MiniBar.Instance.Position = UDim2New(0, X, 0, Y)
+                    end)
+
+                    return MiniBar
+                end
+
+                -- плавно показать / спрятать мини-панель
+                local function FadeMiniBar(Show)
+                    if not MiniBar then
+                        return
+                    end
+
+                    local Root = MiniBar.Instance
+                    local FadeTime = 0.3
+
+                    MiniFadeToken += 1
+                    local Token = MiniFadeToken
+
+                    if Show then
+                        Root.Visible = true
+                    end
+
+                    local Descendants = Root:GetDescendants()
+                    TableInsert(Descendants, Root)
+
+                    local LastTween
+
+                    for _, Value in Descendants do
+                        local TransparencyProperty = Tween:GetProperty(Value)
+
+                        if not TransparencyProperty then
+                            continue
+                        end
+
+                        if type(TransparencyProperty) == "table" then
+                            for _, Property in TransparencyProperty do
+                                LastTween = Tween:FadeItem(Value, Property, Show, FadeTime)
+                            end
+                        else
+                            LastTween = Tween:FadeItem(Value, TransparencyProperty, Show, FadeTime)
+                        end
+                    end
+
+                    if not Show then
+                        -- прячем ровно в момент конца фейда, иначе на кадр вернётся исходная прозрачность
+                        local function Hide()
+                            if Token == MiniFadeToken then
+                                Root.Visible = false
+                            end
+                        end
+
+                        if LastTween and LastTween.Tween then
+                            LastTween.Tween.Completed:Once(Hide)
+                        else
+                            task.delay(FadeTime, Hide)
+                        end
+                    end
+                end
+
+                function Window:Minimize()
+                    if Window.Minimized or not Window.IsOpen then
+                        return
+                    end
+
+                    if Window.StopDrag then
+                        Window:StopDrag()
+                    end
+
+                    local Bar = BuildMiniBar()
+                    local Close = Items["CloseButton"].Instance
+                    local S = Library:SyncPopupScale(Bar.Instance)
+                    local Area = GetScreenArea()
+
+                    -- панель встаёт ровно туда, где был крестик, чтобы кнопки остались на месте
+                    local X = Close.AbsolutePosition.X + Close.AbsoluteSize.X + BarPad * S
+                    local Y = Close.AbsolutePosition.Y - BarPad * S
+
+                    X = MathClamp(X, BarWidth * S, math.max(BarWidth * S, Area.X))
+                    Y = MathClamp(Y, 0, math.max(0, Area.Y - BarHeight * S))
+
+                    MiniOrigin = Vector2New(X, Y)
+                    Bar.Instance.Position = UDim2New(0, X, 0, Y)
+                    if Library.MiniBarShadow then
+                        Library.MiniBarShadow.Instance.Visible = Library.Flags["WindowShadow"] ~= false
+                    end
+
+                    Window.Minimized = true
+                    MiniShown = true
+                    FadeMiniBar(true)
+
+                    Window.SkipScale = true
+                    Window:SetOpen(false)
+                    Window.SkipScale = false
+
+                    -- SetOpen мог отказать (идёт анимация) - откатываем
+                    if Window.IsOpen then
+                        Window.Minimized = false
+                        MiniShown = false
+                        FadeMiniBar(false)
+                    end
+                end
+
+                function Window:Restore()
+                    if not Window.Minimized then
+                        return
+                    end
+
+                    Window.Minimized = false
+
+                    if MiniBar then
+                        MiniShown = false
+                        FadeMiniBar(false)
+
+                        -- окно ставим так, чтобы его крестик оказался ровно под крестиком панели
+                        -- (считаем по реальным координатам, а не по дельте - дельта копила ошибку)
+                        local Bar = MiniBar.Instance
+                        local Close = Items["CloseButton"].Instance
+                        local Main = Items["MainFrame"].Instance
+                        local S = Library:SyncPopupScale(Bar)
+                        local Area = GetScreenArea()
+
+                        local TargetRight = Bar.AbsolutePosition.X + Bar.AbsoluteSize.X - BarPad * S
+                        local TargetTop = Bar.AbsolutePosition.Y + BarPad * S
+
+                        local DX = TargetRight - (Close.AbsolutePosition.X + Close.AbsoluteSize.X)
+                        local DY = TargetTop - Close.AbsolutePosition.Y
+
+                        if math.abs(DX) > 1 or math.abs(DY) > 1 then
+                            local NewY = MathClamp(Main.Position.Y.Offset + DY, 0, math.max(0, Area.Y - 60))
+                            Main.Position = UDim2New(Main.Position.X.Scale, Main.Position.X.Offset + DX, Main.Position.Y.Scale, NewY)
+                        end
+                    end
+
+                    -- SetOpen может отказать, пока идёт анимация - пробуем ещё раз, чтобы окно не пропало
+                    task.spawn(function()
+                        for _ = 1, 30 do
+                            Window.SkipScale = true
+                            Window:SetOpen(true)
+                            Window.SkipScale = false
+
+                            if Window.IsOpen then
+                                break
+                            end
+
+                            task.wait(0.1)
+                        end
+                    end)
+                end
+
+                -- клавиша меню / плавающая кнопка: в свёрнутом виде прячет и показывает панель
+                function Window:Toggle()
+                    if Window.Minimized then
+                        if MiniBar then
+                            MiniShown = not MiniShown
+                            FadeMiniBar(MiniShown)
+                        end
+                    else
+                        Window:SetOpen(not Window.IsOpen)
+                    end
+                end
+
+                Items["MinimizeButton"] = CreateBarButton(Items["MainFrame"].Instance,
+                    UDim2New(1, IsMobile and -58 or -52, 0, 10),
+                    UDim2New(0, BarButtonSize, 0, BarButtonSize), 2, "Minimize", function()
+                        Window:Minimize()
+                    end)
 
                 Items["CloseButton"]:OnHover(function()
                     Items["CloseIconAccent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
@@ -3930,324 +4502,6 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
                     })
                 end)
                 
-                local Settings = {
-                    IsOpen = false,
-                    Name = ""..#Library.Sections,
-                    Items = { },
-                    IsSettings = true,
-                    Elements = { }
-                }
-
-                local SettingsItems = { }
-                do
-                    SettingsItems["Settings"] = Instances:Create("Frame", {
-                        Parent = Library.UnusedHolder.Instance,
-                        Name = "\0",
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        AnchorPoint = Vector2New(0.5, 0.5),
-                        BorderSizePixel = 0,
-                        Position = UDim2New(0.8949604630470276, 0, 0.2945185601711273, 0),
-                        Size = UDim2New(0, 245, 0, 159),
-                        ZIndex = 2,
-                        AutomaticSize = Enum.AutomaticSize.Y,
-                        BackgroundColor3 = FromRGB(21, 21, 24)
-                    }) SettingsItems["Settings"]:AddToTheme({BackgroundColor3 = "Section Background 2"})
-                    
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["Settings"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 10)
-                    })
-                    
-                    SettingsItems["CloseButton"] = Instances:Create("TextButton", {
-                        Parent = SettingsItems["Settings"].Instance,
-                        Name = "\0",
-                        FontFace = Library.Font,
-                        TextColor3 = FromRGB(0, 0, 0),
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        Text = "",
-                        AutoButtonColor = false,
-                        AnchorPoint = Vector2New(0, 1),
-                        BorderSizePixel = 0,
-                        Position = UDim2New(0, 8, 1, -8),
-                        Size = UDim2New(1, -16, 0, 32),
-                        ZIndex = 2,
-                        TextSize = Library.TextSize.Normal,
-                        BackgroundColor3 = FromRGB(27, 26, 29)
-                    }) SettingsItems["CloseButton"]:AddToTheme({BackgroundColor3 = "Element"})
-                    
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 4)
-                    })
-                    
-                    SettingsItems["Text"] = Instances:Create("TextLabel", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        FontFace = Library.Font,
-                        TextColor3 = FromRGB(240, 240, 240),
-                        TextTransparency = 0.30000001192092896,
-                        Text = "Close",
-                        AutomaticSize = Enum.AutomaticSize.X,
-                        Size = UDim2New(0, 0, 0, 15),
-                        AnchorPoint = Vector2New(0.5, 0.5),
-                        BorderSizePixel = 0,
-                        BackgroundTransparency = 1,
-                        Position = UDim2New(0.5, 0, 0.5, 0),
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        ZIndex = 2,
-                        TextSize = Library.TextSize.Normal,
-                        BackgroundColor3 = FromRGB(255, 255, 255)
-                    })
-                    
-                    SettingsItems["Content"] = Instances:Create("ScrollingFrame", {
-                        Parent = SettingsItems["Settings"].Instance,
-                        Name = "\0",
-                        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-                        Selectable = false,
-                        Size = UDim2New(1, -8, 1, -46),
-                        Position = UDim2New(0, 4, 0, 4),
-                        ScrollBarThickness = IsMobile and 5 or 3,
-                        BackgroundColor3 = FromRGB(255, 255, 255),
-                        BackgroundTransparency = 1,
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        BorderSizePixel = 0,
-                        CanvasSize = UDim2New(0, 0, 0, 0)
-                    })  SettingsItems["Content"]:AddToTheme({ScrollBarImageColor3 = "Accent"})
-                    
-                    Instances:Create("UIListLayout", {
-                        Parent = SettingsItems["Content"].Instance,
-                        Name = "\0",
-                        Padding = UDimNew(0, 4),
-                        SortOrder = Enum.SortOrder.LayoutOrder
-                    })                    
-                    
-                    Instances:Create("UIPadding", {
-                        Parent = SettingsItems["Content"].Instance,
-                        Name = "\0",
-                        PaddingTop = UDimNew(0, 4),
-                        PaddingBottom = UDimNew(0, 4),
-                        PaddingRight = UDimNew(0, 4),
-                        PaddingLeft = UDimNew(0, 4)
-                    })
-
-                    SettingsItems["Accent"] = Instances:Create("Frame", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        Size = UDim2New(0, 0, 0, 0),
-                        BorderColor3 = FromRGB(0, 0, 0),
-                        ZIndex = 2,
-                        BorderSizePixel = 0,
-                        BackgroundTransparency = 1,
-                        BackgroundColor3 = FromRGB(255, 255, 255),
-                        AnchorPoint = Vector2New(0.5, 0.5),
-                        Position = UDim2New(0.5, 0, 0.5, 0)
-                    })  --SettingsItems["Accent"]:AddToTheme({BackgroundColor3 = "Accent"})
-    
-                    SettingsItems["Gradient"] = Instances:Create("UIGradient", {
-                        Parent = SettingsItems["Accent"].Instance,
-                        Name = "\0",
-                        Enabled = true,
-                        Rotation = -115,
-                        Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(255, 255, 255)), RGBSequenceKeypoint(1, FromRGB(143, 143, 143))}
-                    })  SettingsItems["Gradient"]:AddToTheme({Color = function()
-                        return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
-                    end})
-
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["Accent"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 4)
-                    })
-    
-                    Instances:Create("UICorner", {
-                        Parent = SettingsItems["CloseButton"].Instance,
-                        Name = "\0",
-                        CornerRadius = UDimNew(0, 4)
-                    })
-
-                    SettingsItems["CloseButton"]:OnHover(function()
-                        SettingsItems["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2New(1, 0, 1, 0), BackgroundTransparency = 0})
-                    end)
-    
-                    SettingsItems["CloseButton"]:OnHoverLeave(function()
-                        SettingsItems["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2New(0, 0, 0, 0), BackgroundTransparency = 1})
-                    end)
-
-                    local RenderStepped 
-                    local Debounce = false
-    
-                    function Settings:SetOpen(Bool)
-                        if Debounce then 
-                            return
-                        end
-        
-                        Settings.IsOpen = Bool
-        
-                        Debounce = true 
-        
-                        if Settings.IsOpen then 
-                            for Index, Value in Settings.Elements do
-                                Value:RefreshPosition(true)
-                                task.wait(0.03)
-                            end
-    
-                            SettingsItems["Settings"].Instance.Visible = true
-                            SettingsItems["Settings"].Instance.Parent = Library.Holder.Instance
-                            
-                            RenderStepped = RunService.RenderStepped:Connect(function()
-                                SettingsItems["Settings"].Instance.Position = UDim2New(0, Items["SettingsIcon"].Instance.AbsolutePosition.X, 0, Items["SettingsIcon"].Instance.AbsolutePosition.Y + Items["SettingsButton"].Instance.AbsoluteSize.Y + 108)
-                                SettingsItems["Settings"].Instance.Size = UDim2New(0, 325, 0, 230)
-                            end)
-        
-                            for Index, Value in Library.OpenFrames do 
-                                if Value ~= Settings then 
-                                    Value:SetOpen(false)
-                                end
-                            end
-        
-                            Library.OpenFrames[Settings] = Settings 
-                        else
-                            for Index, Value in Settings.Elements do
-                                Value:RefreshPosition(false)
-                            end
-    
-                            if Library.OpenFrames[Settings] then 
-                                Library.OpenFrames[Settings] = nil
-                            end
-        
-                            if RenderStepped then 
-                                RenderStepped:Disconnect()
-                                RenderStepped = nil
-                            end
-                        end
-        
-                        local Descendants = SettingsItems["Settings"].Instance:GetDescendants()
-                        TableInsert(Descendants, SettingsItems["Settings"].Instance)
-        
-                        local NewTween
-        
-                        for Index, Value in Descendants do 
-                            local TransparencyProperty = Tween:GetProperty(Value)
-        
-                            if not TransparencyProperty then
-                                continue 
-                            end
-        
-                            if not Value.ClassName:find("UI") then 
-                                Value.ZIndex = Settings.IsOpen and 7 or 1
-                                SettingsItems["Text"].Instance.ZIndex = 8
-                            end
-        
-                            if type(TransparencyProperty) == "table" then 
-                                for _, Property in TransparencyProperty do 
-                                    NewTween = Tween:FadeItem(Value, Property, Bool, Library.FadeSpeed)
-                                end
-                            else
-                                NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, Library.FadeSpeed)
-                            end
-                        end
-                        
-                        local CompletedSignal = NewTween and NewTween.Tween.Completed
-
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
-                local function WhenFadeDone(FadeCallback)
-                    if CompletedSignal then
-                        CompletedSignal:Connect(FadeCallback)
-                    else
-                        task.delay(Library.FadeSpeed or 0.2, FadeCallback)
-                    end
-                end
-
-                WhenFadeDone(function()
-                            Debounce = false 
-                            SettingsItems["Settings"].Instance.Visible = Settings.IsOpen
-                            task.wait(0.2)
-                            SettingsItems["Settings"].Instance.Parent = not Settings.IsOpen and Library.UnusedHolder.Instance or Library.Holder.Instance
-                        end)
-                    end
-    
-                    Library:TapConnect(SettingsItems["CloseButton"], function()
-                        Settings:SetOpen(false)
-                    end)
-    
-                    Library:TapConnect(Items["SettingsButton"], function()
-                        Settings:SetOpen(not Settings.IsOpen)
-                    end)
-    
-                    Settings.Items = SettingsItems
-                    setmetatable(Settings, Library.Sections)
-                end
-
-                Settings:Label("First gradient color"):Colorpicker({
-                    Flag = "AccentColor",
-                    Default = Library.Theme.Accent,
-                    Callback = function(Color)
-                        Library.Theme.Accent = Color
-                        Library:ChangeTheme("Accent", Color)
-                    end
-                })
-
-                Settings:Label("Second gradient color"):Colorpicker({
-                    Flag = "AccentGradientColor",
-                    Default = Library.Theme.AccentGradient,
-                    Callback = function(Color)
-                        Library.Theme.AccentGradient = Color
-                        Library:ChangeTheme("AccentGradient", Color)
-                    end
-                })
-
-                Settings:Dropdown({
-                    Name = "Font weight",
-                    Flag = "FontStyle",
-                    Default = "SemiBold",
-                    Items = {"Light", "Regular", "SemiBold"},
-                    Callback = function(Value)
-                        local FontData = Library.Fonts[Value]
-
-                        if FontData then
-                            Library.Font = FontData
-                            Library:UpdateText()
-                        end
-                    end
-                })
-
-                Settings:Slider({
-                    Name = "Background Transparency",
-                    Default = 0.12,
-                    Decimals = 0.01,
-                    Max = 1,
-                    Min = 0,
-                    Suffix = "%",
-                    Flag = "BackgroundTransparency",
-                    Callback = function(Value)
-                        Window:SetTransparency(Value)
-                    end
-                })
-
-                Settings:Keybind({
-                    Name = "Menu Keybind",
-                    Flag = "MenuBind",
-                    Default = Enum.KeyCode.Z,
-                    Callback = function(Value)
-                        if not Window.SetOpen then return end
-
-                        local BindData = Library.Flags and Library.Flags["MenuBind"]
-                        local Mode = (type(BindData) == "table" and BindData.Mode) or "Toggle"
-
-                        if Mode == "Hold" then
-                            Window:SetOpen(Value and true or false)
-                        elseif Mode == "Always" then
-                            Window:SetOpen(true)
-                        else
-                            -- тогглим от РЕАЛЬНОГО состояния окна, а не от Toggled кейбинда
-                            Window:SetOpen(not Window.IsOpen)
-                        end
-                    end
-                })
-
                 Window.Items = Items
             end
             
@@ -4282,23 +4536,36 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
 
                 Debounce = true 
 
+                -- плавное появление / исчезновение: без отскока, масштаб + прозрачность одновременно
+                local FadeTime = Window.IsOpen and 0.35 or 0.3
+                local TargetScale = Library.TargetScale or 1
+
+                local AnimScale = Items["MainFrame"].Instance:FindFirstChildOfClass("UIScale")
+
+                if not AnimScale then
+                    AnimScale = InstanceNew("UIScale")
+                    AnimScale.Name = "OpenScale"
+                    AnimScale.Parent = Items["MainFrame"].Instance
+                end
+
+                -- при сворачивании в панель / разворачивании обратно окно только растворяется,
+                -- без масштаба: иначе оно съезжает к левому верхнему углу и панель выглядит смещённой
+                local SkipScale = Window.SkipScale
+
                 if Window.IsOpen then 
                     Items["MainFrame"].Instance.Visible = true 
 
-                    local AnimScale = Items["MainFrame"].Instance:FindFirstChildOfClass("UIScale")
+                    if not SkipScale then
+                        AnimScale.Scale = TargetScale * 0.96
 
-                    if not AnimScale then
-                        AnimScale = InstanceNew("UIScale")
-                        AnimScale.Name = "OpenScale"
-                        AnimScale.Parent = Items["MainFrame"].Instance
+                        Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale}, true)
                     end
+                else
+                    if not SkipScale then
+                        AnimScale.Scale = TargetScale
 
-                    -- анимация теперь идёт от пользовательского масштаба, а не жёстко к 1
-                    local TargetScale = Library.TargetScale or 1
-
-                    AnimScale.Scale = TargetScale * 0.93
-
-                    Tween:Create(AnimScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = TargetScale}, true)
+                        Tween:Create(AnimScale, TweenInfo.new(FadeTime, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = TargetScale * 0.96}, true)
+                    end
                 end
 
                 local Descendants = Items["MainFrame"].Instance:GetDescendants()
@@ -4315,28 +4582,31 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
 
                     if type(TransparencyProperty) == "table" then 
                         for _, Property in TransparencyProperty do 
-                            NewTween = Tween:FadeItem(Value, Property, Bool, Library.FadeSpeed)
+                            NewTween = Tween:FadeItem(Value, Property, Bool, FadeTime)
                         end
                     else
-                        NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, Library.FadeSpeed)
+                        NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, FadeTime)
                     end
                 end
                 
                 local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
                     else
-                        task.delay(Library.FadeSpeed or 0.2, FadeCallback)
+                        task.delay(FadeTime, FadeCallback)
                     end
                 end
 
                 WhenFadeDone(function()
                     Debounce = false 
                     Items["MainFrame"].Instance.Visible = Window.IsOpen
+
+                    -- спрятанное окно возвращаем к нормальному масштабу, чтобы попапы считали от него
+                    if not Window.IsOpen then
+                        AnimScale.Scale = Library.TargetScale or 1
+                    end
                 end)
             end
 
@@ -4358,145 +4628,12 @@ Size = UDim2New(0, IsMobile and 38 or 32, 0, IsMobile and 38 or 32),
 
                 -- палец сдвинулся меньше чем на 10 пикселей = это тап, а не перетаскивание
                 if (Input.Position - TapStart).Magnitude <= 10 then
-                    Window:SetOpen(not Window.IsOpen)
+                    Window:Toggle()
                 end
             end)
         end
     end)
 end
-
-            --[[
-            function Window:GetClosestFrame(Position, Instances)
-                local ClosestRadius = math.huge
-                local ClosestFrame
-
-                local String = {"Items.LeftTabs", "Items.RightTabs", "Items.BottomTabs", "Items.TopTabs"}
-
-                for Index, Value in (Instances or {Items.LeftTabs.Instance, Items.RightTabs.Instance, Items.BottomTabs.Instance, Items.TopTabs.Instance}) do
-                    local Magnitude = (Vector2New(Value.AbsolutePosition.X, Value.AbsolutePosition.Y) - Position).Magnitude
-                    if Magnitude < ClosestRadius then
-                        ClosestFrame = String[Index]:gsub("Items.", "")
-                        ClosestRadius = Magnitude
-                    end
-                end 
-
-                return ClosestFrame
-            end 
-
-            function Window:UpdateTabs(CurrentAlignment)
-                if CurrentAlignment == "TopTabs" or CurrentAlignment == "BottomTabs" then
-                    for Index, Value in Window.Pages do 
-                        Value.Items.Inactive.Instance.Parent = Items[CurrentAlignment].Instance
-                        Value.Items.Inactive.Instance.Size = UDim2New(0, 70, 0, 60)
-                        Value.Items.Text.Instance.Position = UDim2New(0.5, 0, 1, -2)
-                        Value.Items.Text.Instance.AnchorPoint = Vector2New(0.5, 1)
-                        Value.Items.Icon.Instance.AnchorPoint = Vector2New(0.5, 0.5)
-                        Value.Items.Gradient.Instance.Rotation = -90
-                        
-                        if Value.Active then 
-                            Value.Items.Icon.Instance.Size = UDim2New(0, 32, 0, 32)
-                            Value.Items.Icon.Instance.Position = UDim2New(0.5, 0, 0.5, 0)
-                            Value.Items.Text.Instance.TextTransparency = 1
-                        else
-                            Value.Items.Icon.Instance.Size = UDim2New(0, 24, 0, 24)
-                            Value.Items.Icon.Instance.Position = UDim2New(0.5, 0, 0.5, -8)
-                            Value.Items.Text.Instance.TextTransparency = 0
-                        end
-                    end
-                elseif CurrentAlignment == "LeftTabs" or CurrentAlignment == "RightTabs" then
-                    for Index, Value in Window.Pages do
-                        Value.Items.Inactive.Instance.Parent = Items[CurrentAlignment].Instance
-                        Value.Items.Inactive.Instance.Size = UDim2New(0, 200, 0, 40)
-
-                        Value.Items.Text.Instance.Position = UDim2New(45, 0, 0.5, 0)
-                        Value.Items.Text.Instance.AnchorPoint = Vector2New(0, 0.5)
-
-                        Value.Items.Icon.Instance.AnchorPoint = Vector2New(0, 0.5)
-                        Value.Items.Icon.Instance.Position = UDim2New(16, 0, 0.5, 0)
-                        Value.Items.Icon.Instance.Size = UDim2New(0, 18, 0, 18)
-
-                        Value.Items.Gradient.Instance.Rotation = 0
-                    end
-                        
-                end
-            end
-
-            function Window:UpdateFrameSide(OldFrame, NewFrame)
-                OldFrame.Instance.Visible = false 
-                NewFrame.Instance.Visible = true
-                Window:UpdateTabs(Window.CurrentAlignment)
-            end
-
-            function Window:UpdateHighlight(CurrentFrame, Bool)
-                if Bool then
-                    CurrentFrame.Instance.Visible = false 
-                    Items["PagePlaceholder"].Instance.Visible = true
-                else
-                    CurrentFrame.Instance.Visible = true 
-                    Items["PagePlaceholder"].Instance.Visible = false
-                end
-            end
-
-            for Index, Value in {"Left", "Top", "Bottom", "Right"} do 
-                local TabDragging = false
-                local TabItem = Items[Value.."Tabs"]
-                local SelectedParent
-
-                TabItem:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 then 
-                        TabItem.Instance.Parent = Library.Holder.Instance
-                        Window:UpdateHighlight(TabItem, true)
-                        Items["PagePlaceholder"]:Tween(nil, {BackgroundTransparency = 0.3})
-                        TabDragging = true 
-                    end
-                end)
-
-                TabItem:Connect("InputEnded", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        TabDragging = false
-
-                        if SelectedParent then
-                            Items["PagePlaceholder"]:Tween(nil, {BackgroundTransparency = 1})
-                            Window:UpdateHighlight(TabItem, false)
-                            Window:UpdateFrameSide(TabItem, Items[SelectedParent])
-                            Window.CurrentAlignment = SelectedParent
-                        end
-                    end                    
-                end)
-
-                Library:Connect(UserInputService.InputChanged, function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseMovement and TabDragging then 
-                        SelectedParent = Window:GetClosestFrame(Vector2New(Input.Position.X, Input.Position.Y - 36))
-                        local TargetSize
-                        local TargetPosition
-                        local TargetAnchorPoint
-
-                        if SelectedParent == "LeftTabs" then
-                            TargetSize = UDim2New(0, 225, 1, 0)
-                            TargetPosition = UDim2New(0, 0, 0, 0)
-                            TargetAnchorPoint = Vector2New(1, 0)
-                        elseif SelectedParent == "RightTabs" then
-                            TargetSize = UDim2New(0, 225, 1, 0)
-                            TargetPosition = UDim2New(1, 0, 0, 0)
-                            TargetAnchorPoint = Vector2New(0, 0)
-                        elseif SelectedParent == "TopTabs" then
-                            TargetSize = UDim2New(1, 0, 0, 80)
-                            TargetPosition = UDim2New(0, 0, 0, 0)
-                            TargetAnchorPoint = Vector2New(0, 1)
-                        elseif SelectedParent == "BottomTabs" then
-                            TargetSize = UDim2New(1, 0, 0, 90)
-                            TargetPosition = UDim2New(0, 0, 1, 0)
-                            TargetAnchorPoint = Vector2New(0, 0)
-                        end
-                        
-                        Items["PagePlaceholder"].Instance.AnchorPoint = TargetAnchorPoint
-                        Items["PagePlaceholder"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = TargetSize})
-                        Items["PagePlaceholder"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = TargetPosition})
-                    end
-                end)
-            end
-            --]]
-
             function Window:Init()
                 for __, Value in Window.Pages do 
                     if Value.Active then 
@@ -4511,43 +4648,38 @@ end
             end
 
             local MenuKeybindConnection = Library:Connect(UserInputService.InputBegan, function(Input)
-    if Input.UserInputState ~= nil and Input.UserInputState ~= Enum.UserInputState.Begin then
-        return
-    end
+                if Input.UserInputState ~= nil and Input.UserInputState ~= Enum.UserInputState.Begin then
+                    return
+                end
 
-    local BindData = Library.Flags and Library.Flags["MenuBind"]
-    local BindKey = (type(BindData) == "table" and BindData.Key) or nil
+                -- идёт выбор клавиши в поле Menu key - меню не трогаем
+                if Library.MenuKeyListening then
+                    return
+                end
 
-    -- если эта же клавиша уже обрабатывается элементом Menu Keybind - выходим
-    if BindKey and (tostring(Input.KeyCode) == BindKey or tostring(Input.UserInputType) == BindKey) then
-        return
-    end
+                -- печатаем в каком-то текстовом поле - меню не трогаем
+                if UserInputService:GetFocusedTextBox() then
+                    return
+                end
 
-    if (Input.KeyCode and tostring(Input.KeyCode) == Library.MenuKeybind) 
-       or (Input.UserInputType and tostring(Input.UserInputType) == Library.MenuKeybind) then
-        
-        -- Защита от двойного нажатия
-        if tick() - (Window.LastToggle or 0) < 0.2 then
-            return
-        end
-        Window.LastToggle = tick()
+                if (Input.KeyCode and tostring(Input.KeyCode) == Library.MenuKeybind)
+                   or (Input.UserInputType and tostring(Input.UserInputType) == Library.MenuKeybind) then
 
-        Window:SetOpen(not Window.IsOpen)
-    end
-end)
+                    -- Защита от двойного нажатия
+                    if tick() - (Window.LastToggle or 0) < 0.2 then
+                        return
+                    end
+                    Window.LastToggle = tick()
+
+                    Window:Toggle()
+                end
+            end)
 
             Window:SetCenter()
             task.wait()
             Window.IsOpen = false
             Window:SetOpen(true)
 
-            -- синхронизируем состояние кейбинда с тем, что меню уже открыто
-            task.defer(function()
-                local BindData = Library.Flags and Library.Flags["MenuBind"]
-                if type(BindData) == "table" then
-                    BindData.Toggled = true
-                end
-            end)
             return setmetatable(Window, Library)
         end
 
@@ -4569,7 +4701,7 @@ end)
 
                 Instances:Create("UICorner", {
                     Parent = Library.WatermarkFrame.Instance,
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Instances:Create("UIStroke", {
@@ -4590,7 +4722,7 @@ end)
                 
                 Instances:Create("UICorner", {
                     Parent = AccentLine.Instance,
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
 
                 local Gradient = Instances:Create("UIGradient", {
@@ -4732,8 +4864,8 @@ end)
                     Name = "\0",
                     FontFace = Library.Font,
                     TextColor3 = FromRGB(240, 240, 240),
-                    TextTransparency = 0.4000000059604645,
-                    Text = Name,
+                    TextTransparency = 0.55,
+                    Text = Library:Upper(Name),
                     AutomaticSize = Enum.AutomaticSize.X,
                     Size = UDim2New(1, 0, 0, 15),
                     BorderSizePixel = 0,
@@ -4741,7 +4873,7 @@ end)
                     TextXAlignment = Enum.TextXAlignment.Left,
                     BorderColor3 = FromRGB(0, 0, 0),
                     ZIndex = 2,
-                    TextSize = Library.TextSize.Normal,
+                    TextSize = Library.TextSize.Small - 1,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Category"]:AddToTheme({TextColor3 = "Text"})
             end                
@@ -4774,24 +4906,57 @@ end)
                     AutoButtonColor = false,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
-                    Size = UDim2New(0, 200, 0, 40),
+                    Size = UDim2New(1, 0, 0, 48),
                     ZIndex = 2,
                     TextSize = Library.TextSize.Normal,
-                    BackgroundColor3 = FromRGB(124, 163, 255)
-                })  Items["Inactive"]:AddToTheme({BackgroundColor3 = "Accent"})
+                    BackgroundColor3 = FromRGB(244, 244, 248)
+                })  Items["Inactive"]:AddToTheme({BackgroundColor3 = "Text"})
 
 Page.TabButton = Items["Inactive"]
 
                 Instances:Create("UICorner", {
                     Parent = Items["Inactive"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 5)
+                    CornerRadius = UDimNew(0, 9)
                 })
                 
-                Items.Gradient = Instances:Create("UIGradient", {
+                Items["Highlight"] = Instances:Create("Frame", {
                     Parent = Items["Inactive"].Instance,
                     Name = "\0",
-                    Transparency = NumSequence{NumSequenceKeypoint(0, 0.41874998807907104), NumSequenceKeypoint(0.445, 0.78125), NumSequenceKeypoint(0.751, 0.9375), NumSequenceKeypoint(1, 1)}
+                    BackgroundColor3 = FromRGB(124, 163, 255),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Size = UDim2New(1, 0, 1, 0),
+                    ZIndex = 2
+                })  Items["Highlight"]:AddToTheme({BackgroundColor3 = "Accent"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Highlight"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 9)
+                })
+
+                Items["Indicator"] = Instances:Create("Frame", {
+                    Parent = Items["Inactive"].Instance,
+                    Name = "\0",
+                    BackgroundColor3 = FromRGB(124, 163, 255),
+                    BorderSizePixel = 0,
+                    AnchorPoint = Vector2New(0, 0.5),
+                    Position = UDim2New(0, 0, 0.5, 0),
+                    Size = UDim2New(0, 4, 0, 0),
+                    ZIndex = 3
+                })  Items["Indicator"]:AddToTheme({BackgroundColor3 = "Accent"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Indicator"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(1, 0)
+                })
+
+                Items.Gradient = Instances:Create("UIGradient", {
+                    Parent = Items["Highlight"].Instance,
+                    Name = "\0",
+                    Transparency = NumSequence{NumSequenceKeypoint(0, 0), NumSequenceKeypoint(1, 0.55)}
                 })
                 
                 Items["Icon"] = Instances:Create("ImageLabel", {
@@ -4799,21 +4964,23 @@ Page.TabButton = Items["Inactive"]
                     Name = "\0",
                     ImageColor3 = FromRGB(255, 255, 255),
                     BorderColor3 = FromRGB(0, 0, 0),
-                    Size = UDim2New(0, 18, 0, 18),
+                    Size = UDim2New(0, 22, 0, 22),
+                    ImageTransparency = 0.15,
                     AnchorPoint = Vector2New(0, 0.5),
                     Image = Library:ResolveImage(Page.Icon),
                     BackgroundTransparency = 1,
                     Position = UDim2New(0, 16, 0.5, 0),
-                    ZIndex = 2,
+                    ZIndex = 3,
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  --Items["Icon"]:AddToTheme({ImageColor3 = "Accent"})
 
-                Instances:Create("UIGradient", {
+                Items["IconGradient"] = Instances:Create("UIGradient", {
                     Parent = Items["Icon"].Instance,
                     Name = "\0",
+                    Enabled = false,
                     Rotation = -115
-                }):AddToTheme({Color = function()
+                })  Items["IconGradient"]:AddToTheme({Color = function()
                     return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
                 end})
                 
@@ -4828,10 +4995,11 @@ Page.TabButton = Items["Inactive"]
                     AnchorPoint = Vector2New(0, 0.5),
                     Size = UDim2New(0, 0, 0, 15),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 45, 0.5, 0),
+                    Position = UDim2New(0, 50, 0.5, 0),
                     BorderSizePixel = 0,
-                    ZIndex = 2,
-                    TextSize = Library.TextSize.Normal,
+                    ZIndex = 3,
+                    TextTransparency = 0.25,
+                    TextSize = Library.TextSize.Medium,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Text"]:AddToTheme({TextColor3 = "Text"})      
                 
@@ -4853,7 +5021,7 @@ Page.TabButton = Items["Inactive"]
                     Name = "\0",
                     FillDirection = Enum.FillDirection.Horizontal,
                     HorizontalFlex = Enum.UIFlexAlignment.Fill,
-                    Padding = UDimNew(0, 10),
+                    Padding = UDimNew(0, 14),
                     SortOrder = Enum.SortOrder.LayoutOrder,
                     VerticalFlex = Enum.UIFlexAlignment.Fill
                 })
@@ -4861,10 +5029,10 @@ Page.TabButton = Items["Inactive"]
                 Instances:Create("UIPadding", {
                     Parent = Items["Page"].Instance,
                     Name = "\0",
-                    PaddingTop = UDimNew(0, 10),
-                    PaddingBottom = UDimNew(0, 10),
-                    PaddingRight = UDimNew(0, 10),
-                    PaddingLeft = UDimNew(0, 10)
+                    PaddingTop = UDimNew(0, 16),
+                    PaddingBottom = UDimNew(0, 16),
+                    PaddingRight = UDimNew(0, 16),
+                    PaddingLeft = UDimNew(0, 16)
                 })                
 
                 for Index = 1, Page.Columns do 
@@ -4873,7 +5041,7 @@ Page.TabButton = Items["Inactive"]
         Name = "\0",
         Active = true,
         AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollBarThickness = IsMobile and 6 or 4, -- было 0, ставим реальную толщину, как у LeftTabs
+        ScrollBarThickness = IsMobile and 6 or 4,
         BorderColor3 = FromRGB(0, 0, 0),
         BackgroundTransparency = 1,
         Size = UDim2New(0, 100, 0, 100),
@@ -4887,7 +5055,7 @@ Page.TabButton = Items["Inactive"]
     Instances:Create("UIListLayout", {
         Parent = NewColumn.Instance,
         Name = "\0",
-        Padding = UDimNew(0, 5),
+        Padding = UDimNew(0, 14),
         SortOrder = Enum.SortOrder.LayoutOrder
     })
 
@@ -4904,8 +5072,8 @@ end
             local Debounce = false
 
             function Page:Turn(Bool)
-                if Debounce then 
-                    return 
+                if Page.Active == Bool and Items["Page"].Instance.Visible == Bool then
+                    return
                 end
 
                 Page.Active = Bool 
@@ -4915,7 +5083,12 @@ end
                 Items["Page"].Instance.Parent = Bool and Page.Window.Items["Content"].Instance or Library.UnusedHolder.Instance
 
                 if Page.Active then
-                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 0.25})
+                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 0.5})
+                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 1})
+                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 4, 0.7, 0)})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0})
+                    Items["IconGradient"].Instance.Enabled = true
+                    Items["Icon"]:Tween(nil, {ImageTransparency = 0})
                     Items["Page"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 0)})
 
                     for Index, Value in Page.Sections do 
@@ -4924,7 +5097,11 @@ end
                         end)
                     end
                 else
-                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 1})
+                    Items["Highlight"]:Tween(nil, {BackgroundTransparency = 1})
+                    Items["Indicator"]:Tween(nil, {Size = UDim2New(0, 4, 0, 0)})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.25})
+                    Items["IconGradient"].Instance.Enabled = false
+                    Items["Icon"]:Tween(nil, {ImageTransparency = 0.15})
                     Items["Page"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 60)})
                 end
 
@@ -4962,13 +5139,32 @@ end
                 end)
             end
 
-            Library:TapConnect(Items["Inactive"], function()
-                for Index, Value in Page.Window.Pages do
-                    if Value == Page and Page.Active then
-                        return
-                    end
+            Items["Inactive"]:OnHover(function()
+                if not Page.Active then
+                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 0.94})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.1})
+                    Items["Icon"]:Tween(nil, {ImageTransparency = 0})
+                end
+            end)
 
-                    Value:Turn(Value == Page)
+            Items["Inactive"]:OnHoverLeave(function()
+                if not Page.Active then
+                    Items["Inactive"]:Tween(nil, {BackgroundTransparency = 1})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.25})
+                    Items["Icon"]:Tween(nil, {ImageTransparency = 0.15})
+                end
+            end)
+
+            Library:TapConnect(Items["Inactive"], function()
+                if Page.Active then
+                    return
+                end
+
+                for Index, Value in Page.Window.Pages do
+                    local ShouldBeActive = (Value == Page)
+                    if Value.Active ~= ShouldBeActive then
+                        Value:Turn(ShouldBeActive)
+                    end
                 end
             end)
 if #Page.Window.Pages == 0 then 
@@ -4979,7 +5175,11 @@ TableInsert(Page.Window.Pages, Page)
 
 -- === Регистрация страницы в категорию ===
 if Data.Category then
-    table.insert(Data.Category.Elements, Page)
+    if Data.Category.AddPage then
+        Data.Category:AddPage(Page)
+    else
+        table.insert(Data.Category.Elements, Page)
+    end
 end
 
 return setmetatable(Page, Library.Pages)
@@ -5063,7 +5263,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Message"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["Background"] = Instances:Create("Frame", {
@@ -5081,7 +5281,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Background"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["Input"] = Instances:Create("TextBox", {
@@ -5122,7 +5322,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["SendButton"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["SendIcon"] = Instances:Create("ImageLabel", {
@@ -5156,7 +5356,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Accent"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
 
                 Instances:Create("UIGradient", {
@@ -5363,7 +5563,7 @@ end
                         Instances:Create("UICorner", {
                             Parent = SubItems["RealMessage"].Instance,
                             Name = "\0",
-                            CornerRadius = UDimNew(0, 4)
+                            CornerRadius = UDimNew(0, 7)
                         })
 
                         SubItems["MessageText"] = Instances:Create("TextLabel", {
@@ -5409,7 +5609,7 @@ end
                         Instances:Create("UICorner", {
                             Parent = SubItems["Avatar"].Instance,
                             Name = "\0",
-                            CornerRadius = UDimNew(0, 4)
+                            CornerRadius = UDimNew(0, 7)
                         })
                     else
                         SubItems["Message1"] = Instances:Create("Frame", {
@@ -5465,7 +5665,7 @@ end
                         Instances:Create("UICorner", {
                             Parent = SubItems["RealMessage"].Instance,
                             Name = "\0",
-                            CornerRadius = UDimNew(0, 4)
+                            CornerRadius = UDimNew(0, 7)
                         })
 
                         SubItems["MessageText"] = Instances:Create("TextLabel", {
@@ -5511,7 +5711,7 @@ end
                         Instances:Create("UICorner", {
                             Parent = SubItems["Avatar"].Instance,
                             Name = "\0",
-                            CornerRadius = UDimNew(0, 4)
+                            CornerRadius = UDimNew(0, 7)
                         })
                     end
                 end
@@ -5567,20 +5767,28 @@ end
                     Parent = Section.Page.ColumnsData[Section.Side].Instance,
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
-                    BackgroundTransparency = 0.6499999761581421,
+                    BackgroundTransparency = 0.04,
                     ClipsDescendants = true,
-                    BorderSizePixel = 0,
                     Size = UDim2New(1, 0, 0, 45),
                     ZIndex = 2,
                     AutomaticSize = Enum.AutomaticSize.Y,
                     BackgroundColor3 = FromRGB(29, 28, 32)
-                })  Items["Section"]:AddToTheme({BackgroundColor3 = "Section Background 2"})
+                })  Items["Section"]:AddToTheme({BackgroundColor3 = "Section Background"})
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["Section"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.1,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = "Outline"})
                 
                 Items["Top"] = Instances:Create("Frame", {
                     Parent = Items["Section"].Instance,
                     Name = "\0",
-                    BackgroundTransparency = 0.6499999761581421,
-                    Size = UDim2New(1, 0, 0, 55),
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 0, 62),
                     BorderColor3 = FromRGB(0, 0, 0),
                     ZIndex = 2,
                     BorderSizePixel = 0,
@@ -5591,7 +5799,7 @@ end
                     Parent = Items["Top"].Instance,
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
-                    BackgroundTransparency = 0.6499999761581421,
+                    BackgroundTransparency = 1,
                     Position = UDim2New(0, 1, 0, 1),
                     Size = UDim2New(1, -2, 1, -2),
                     ZIndex = 2,
@@ -5599,16 +5807,42 @@ end
                     BackgroundColor3 = FromRGB(26, 26, 30)
                 })  Items["TopBackground"]:AddToTheme({BackgroundColor3 = "Section Top"})
                 
-                Items["Icon"] = Instances:Create("ImageLabel", {
+                Items["IconTile"] = Instances:Create("Frame", {
                     Parent = Items["TopBackground"].Instance,
                     Name = "\0",
-                    ImageColor3 = FromRGB(255, 255, 255),
-                    BorderColor3 = FromRGB(0, 0, 0),
-                    Size = UDim2New(0, 21, 0, 20),
                     AnchorPoint = Vector2New(0, 0.5),
+                    Position = UDim2New(0, 18, 0.5, 0),
+                    Size = UDim2New(0, 34, 0, 34),
+                    BackgroundTransparency = 0,
+                    BorderSizePixel = 0,
+                    ZIndex = 2,
+                    BackgroundColor3 = FromRGB(31, 30, 41)
+                })  Items["IconTile"]:AddToTheme({BackgroundColor3 = "Element"})
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["IconTile"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.2,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = "Outline"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["IconTile"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 9)
+                })
+
+                Items["Icon"] = Instances:Create("ImageLabel", {
+                    Parent = Items["IconTile"].Instance,
+                    Name = "\0",
+                    ImageColor3 = FromRGB(255, 255, 255),
+                    Size = UDim2New(0, 18, 0, 18),
+                    AnchorPoint = Vector2New(0.5, 0.5),
                     Image = Library:ResolveImage(Section.Icon),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 15, 0.5, 0),
+                    Position = UDim2New(0.5, 0, 0.5, 0),
                     ZIndex = 2,
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
@@ -5617,6 +5851,7 @@ end
                 Instances:Create("UIGradient", {
                     Parent = Items["Icon"].Instance,
                     Name = "\0",
+                    Enabled = false,
                     Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(131, 131, 131)), RGBSequenceKeypoint(1, FromRGB(255, 255, 255))}
                 }):AddToTheme({Color = function()
                     return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)}
@@ -5625,42 +5860,38 @@ end
                 Items["Description"] = Instances:Create("TextLabel", {
                     Parent = Items["TopBackground"].Instance,
                     Name = "\0",
-                    FontFace = Library.Font,
+                    FontFace = Library.FontRegular or Library.Font,
                     TextColor3 = FromRGB(183, 183, 183),
-                    BorderColor3 = FromRGB(0, 0, 0),
                     Text = Section.Description,
                     AutomaticSize = Enum.AutomaticSize.X,
-                    Size = UDim2New(0, 0, 0, 15),
+                    Size = UDim2New(0, 0, 0, 14),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 50, 0, 28),
-                    BorderSizePixel = 0,
-                    TextTransparency = 0.4,
+                    Position = UDim2New(0, 64, 0, 34),
+                    TextTransparency = 0.45,
                     ZIndex = 2,
-                    TextSize = Library.TextSize.Medium,
+                    TextSize = Library.TextSize.Small,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Description"]:AddToTheme({TextColor3 = "Text"})
                 
                 Instances:Create("UICorner", {
                     Parent = Items["TopBackground"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 10)
                 })
                 
                 Items["Title"] = Instances:Create("TextLabel", {
                     Parent = Items["TopBackground"].Instance,
                     Name = "\0",
-                    FontFace = Library.Font,
+                    FontFace = Library.FontHeavy or Library.FontBold or Library.Font,
                     TextColor3 = FromRGB(248, 248, 248),
-                    BorderColor3 = FromRGB(0, 0, 0),
                     Text = Section.Name,
                     AutomaticSize = Enum.AutomaticSize.X,
-                    Size = UDim2New(0, 0, 0, 15),
+                    Size = UDim2New(0, 0, 0, 18),
                     BackgroundTransparency = 1,
                     -- Сохранил твою логику центрирования из прошлого вопроса
-                    Position = (Section.Description == "") and UDim2New(0, 50, 0, 19) or UDim2New(0, 50, 0, 10),
-                    BorderSizePixel = 0,
+                    Position = (Section.Description == "") and UDim2New(0, 64, 0, 21) or UDim2New(0, 64, 0, 12),
                     ZIndex = 2,
-                    TextSize = Library.TextSize.Medium,
+                    TextSize = Library.TextSize.Large + 1,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  Items["Title"]:AddToTheme({TextColor3 = "Text"})
                 
@@ -5718,8 +5949,20 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Top"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 10)
                 })
+
+                Items["Divider"] = Instances:Create("Frame", {
+                    Parent = Items["Top"].Instance,
+                    Name = "\0",
+                    AnchorPoint = Vector2New(0.5, 1),
+                    Position = UDim2New(0.5, 0, 1, 0),
+                    Size = UDim2New(1, -36, 0, 1),
+                    BackgroundTransparency = 0.65,
+                    BorderSizePixel = 0,
+                    ZIndex = 2,
+                    BackgroundColor3 = FromRGB(46, 45, 60)
+                })  Items["Divider"]:AddToTheme({BackgroundColor3 = "Outline"})
                 
                 Items["Fill"] = Instances:Create("Frame", {
                     Parent = Items["Top"].Instance,
@@ -5736,7 +5979,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Fill"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["TopFills"] = Instances:Create("Frame", {
@@ -5747,7 +5990,7 @@ end
                     BackgroundTransparency = 1,
                     Position = UDim2New(0, 0, 1, 0),
                     Size = UDim2New(1, 0, 0, 3),
-                    BorderSizePixel = 0,
+                    Visible = false,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })  
                 
@@ -5832,16 +6075,16 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Section"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 12)
                 })
                 
                 Items["Background"] = Instances:Create("Frame", {
                     Parent = Items["Section"].Instance,
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
-                    BackgroundTransparency = 0.6499999761581421,
-                    Position = UDim2New(0, 1, 0, 55),
-                    Size = UDim2New(1, -2, 1, -56),
+                    BackgroundTransparency = 1,
+                    Position = UDim2New(0, 1, 0, 62),
+                    Size = UDim2New(1, -2, 1, -63),
                     ZIndex = 2,
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(24, 22, 25)
@@ -5852,8 +6095,8 @@ end
                     Name = "\0",
                     BorderColor3 = FromRGB(0, 0, 0),
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 12, 0, 15),
-                    Size = UDim2New(1, -24, 0, 0),
+                    Position = UDim2New(0, 18, 0, 18),
+                    Size = UDim2New(1, -36, 0, 0),
                     BorderSizePixel = 0,
                     AutomaticSize = Enum.AutomaticSize.Y,
                     BackgroundColor3 = FromRGB(255, 255, 255)
@@ -5862,7 +6105,7 @@ end
                 Instances:Create("UIListLayout", {
                     Parent = Items["Content"].Instance,
                     Name = "\0",
-                    Padding = UDimNew(0, 5),
+                    Padding = UDimNew(0, 13),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })                
 
@@ -5883,13 +6126,13 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Fade"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 12)
                 })                
 
                 Instances:Create("UIPadding", {
                     Parent = Items["Content"].Instance,
                     Name = "\0",
-                    PaddingBottom = UDimNew(0, 10)
+                    PaddingBottom = UDimNew(0, 22)
                 })
 
                 Section.Items = Items
@@ -5960,6 +6203,13 @@ end
                 Value = false
             }
 
+            -- цвет галочки зависит от яркости акцента
+            local function CheckColor()
+                local A = Library.Theme.Accent
+                local Bright = (A.R * 0.299 + A.G * 0.587 + A.B * 0.114) > 0.6
+                return Bright and FromRGB(15, 15, 20) or FromRGB(255, 255, 255)
+            end
+
             local Items = { } do 
                 Items["Toggle"] = Instances:Create("TextButton", {
                     Parent = Toggle.Section.Items["Content"].Instance,
@@ -5970,8 +6220,7 @@ end
                     Text = "",
                     AutoButtonColor = false,
                     BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    Size = UDim2New(1, 0, 0, 18),
+                    Size = UDim2New(1, 0, 0, 20),
                     ZIndex = 2,
                     TextSize = Library.TextSize.Normal,
                     BackgroundColor3 = FromRGB(255, 255, 255)
@@ -5980,18 +6229,23 @@ end
                 Items["Indicator"] = Instances:Create("Frame", {
                     Parent = Items["Toggle"].Instance,
                     Name = "\0",
-                    Size = UDim2New(0, 18, 0, 18),
-                    BorderColor3 = FromRGB(0, 0, 0),
+                    Size = UDim2New(0, 20, 0, 20),
                     ZIndex = 2,
-                    BorderSizePixel = 0,
-                    BackgroundColor3 = FromRGB(124, 163, 255)
+                    BackgroundColor3 = FromRGB(31, 30, 41)
                 })  Items["Indicator"]:AddToTheme({BackgroundColor3 = "Element"})
-                
                 Instances:Create("UICorner", {
                     Parent = Items["Indicator"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 3)
+                    CornerRadius = UDimNew(0, 6)
                 })
+                Items["Stroke"] = Instances:Create("UIStroke", {
+                    Parent = Items["Indicator"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                })  Items["Stroke"]:AddToTheme({Color = "Outline"})
                 
                 Items["Accent"] = Instances:Create("Frame", {
                     Parent = Items["Indicator"].Instance,
@@ -6008,7 +6262,7 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Accent"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 3)
+                    CornerRadius = UDimNew(0, 6)
                 })
 
                 Items["CheckImage"] = Instances:Create("ImageLabel", {
@@ -6023,8 +6277,10 @@ end
                     ZIndex = 2,
                     BorderSizePixel = 0,
                     ImageTransparency = 1,
+                    ImageColor3 = FromRGB(255, 255, 255),
                     BackgroundColor3 = FromRGB(255, 255, 255)
-                })  Items["CheckImage"]:AddToTheme({ImageColor3 = "Text"})
+                })
+                Items["CheckImage"]:AddToTheme({ImageColor3 = CheckColor})
                 
                 Items["Text"] = Instances:Create("TextLabel", {
                     Parent = Items["Toggle"].Instance,
@@ -6035,7 +6291,8 @@ end
                     Text = Toggle.Name,
                     AutomaticSize = Enum.AutomaticSize.X,
                     Size = UDim2New(0, 0, 0, 15),
-                    Position = UDim2New(0, 24, 0, 0),
+                    AnchorPoint = Vector2New(0, 0.5),
+                    Position = UDim2New(0, 30, 0.5, 0),
                     BorderSizePixel = 0,
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
@@ -6056,16 +6313,21 @@ end
                 end})
 
                 Items["Toggle"]:OnHover(function()
-                    Items["Indicator"]:Tween(TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2New(0, 21, 0, 21), Position = UDim2New(0, -3, 0, -3)})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0})
+                    if not Toggle.Value then
+                        Items["Stroke"]:Tween(nil, {Color = Library.Theme.Accent})
+                    end
                 end)
-
                 Items["Toggle"]:OnHoverLeave(function()
-                    Items["Indicator"]:Tween(TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2New(0, 18, 0, 18), Position = UDim2New(0, 0, 0, 0)})
+                    Items["Text"]:Tween(nil, {TextTransparency = Toggle.Value and 0 or 0.3})
+                    if not Toggle.Value then
+                        Items["Stroke"]:Tween(nil, {Color = Library.Theme.Outline})
+                    end
                 end)
             end
 
             Items["Indicator"].Instance.Position = UDim2New(0, 60, 0, 0)
-            Items["Text"].Instance.Position = UDim2New(0, 84, 0, 0)
+            Items["Text"].Instance.Position = UDim2New(0, 90, 0.5, 0)
 
             --Toggle.Section.Items["Fade"].Instance.Size = UDim2New(1, 0, 0, Toggle.Section.Items["Content"].Instance.AbsoluteSize.X - 180)
 
@@ -6079,15 +6341,28 @@ end
 
                 if Toggle.Value then 
                     Items["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {BackgroundTransparency = 0, Size = UDim2New(1, 0, 1, 0)})
-                    Items["CheckImage"]:Tween(nil, {ImageTransparency = 0, Size = UDim2New(0, 10, 0, 9)})
+                    Items["CheckImage"].Instance.ImageColor3 = CheckColor()
+                    Items["CheckImage"]:Tween(nil, {ImageTransparency = 0, Size = UDim2New(0, 12, 0, 10)})
+                    Items["Stroke"]:ChangeItemTheme({Color = "Accent"})
+                    Items["Stroke"]:Tween(nil, {Color = Library.Theme.Accent})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0})
 
                     --Items["Gradient"].Instance.Enabled = true 
                 else
                     Items["Accent"]:Tween(TweenInfo.new(Library.Tween.Time + 0.05, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {BackgroundTransparency = 1, Size = UDim2New(0, 0, 0, 0)})
                     Items["CheckImage"]:Tween(nil, {ImageTransparency = 1, Size = UDim2New(0, 0, 0, 0)})
+                    Items["Stroke"]:ChangeItemTheme({Color = "Outline"})
+                    Items["Stroke"]:Tween(nil, {Color = Library.Theme.Outline})
+                    Items["Text"]:Tween(nil, {TextTransparency = 0.3})
 
                     --Items["Gradient"].Instance.Enabled = false
                 end
+
+                -- если тема сменилась во время твина (автозагрузка конфига),
+                -- твин вернёт старый цвет обводки, поэтому выставляем актуальный
+                task.delay(Library.Tween.Time + 0.05, function()
+                    Items["Stroke"].Instance.Color = Library.Theme[Toggle.Value and "Accent" or "Outline"]
+                end)
 
                 if Toggle.Callback then 
                     Library:SafeCall(Toggle.Callback, Toggle.Value)
@@ -6216,13 +6491,13 @@ end
                     Instances:Create("UICorner", {
                         Parent = SettingsItem["Accent"].Instance,
                         Name = "\0",
-                        CornerRadius = UDimNew(0, 4)
+                        CornerRadius = UDimNew(0, 7)
                     })
                     
                     Instances:Create("UICorner", {
                         Parent = SettingsItem["Button"].Instance,
                         Name = "\0",
-                        CornerRadius = UDimNew(0, 4)
+                        CornerRadius = UDimNew(0, 7)
                     })
                     
                     SettingsItem["Text"] = Instances:Create("TextLabel", {
@@ -6277,9 +6552,10 @@ end
                         SettingsItem["Settings"].Instance.Parent = Library.Holder.Instance
                         
                         RenderStepped = RunService.RenderStepped:Connect(function()
+                            local S = Library:SyncPopupScale(SettingsItem["Settings"].Instance)
                             SettingsItem["Settings"].Instance.Position = UDim2New(
-                                0, Items["Toggle"].Instance.AbsolutePosition.X + Items["Toggle"].Instance.AbsoluteSize.X / 1.9 + 15, 
-                                0, Items["Toggle"].Instance.AbsolutePosition.Y + Items["Toggle"].Instance.AbsoluteSize.Y + Size / 1.9)
+                                0, Items["Toggle"].Instance.AbsolutePosition.X + Items["Toggle"].Instance.AbsoluteSize.X / 1.9 + 15 * S, 
+                                0, Items["Toggle"].Instance.AbsolutePosition.Y + Items["Toggle"].Instance.AbsoluteSize.Y + Size * S / 1.9)
                             SettingsItem["Settings"].Instance.Size = UDim2New(0, 245, 0, Size)
                         end)
     
@@ -6332,8 +6608,6 @@ end
                     
                     local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -6435,10 +6709,10 @@ end
             function Toggle:RefreshPosition(Bool)
                 if Bool then 
                     Items["Indicator"]:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 0)})
-                    Items["Text"]:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 24, 0, 0)})
+                    Items["Text"]:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 30, 0.5, 0)})
                 else
                     Items["Indicator"].Instance.Position = UDim2New(0, 60, 0, 0)
-                    Items["Text"].Instance.Position = UDim2New(0, 84, 0, 0)
+                    Items["Text"].Instance.Position = UDim2New(0, 90, 0.5, 0)
                 end 
             end
 
@@ -6486,11 +6760,20 @@ end
                     Text = "",
                     AutoButtonColor = false,
                     BorderSizePixel = 0,
-                    Size = UDim2New(1, 0, 0, Touch(44, 32)),
+                    Size = UDim2New(1, 0, 0, Touch(44, 36)),
                     ZIndex = 2,
                     TextSize = Library.TextSize.Normal,
                     BackgroundColor3 = FromRGB(27, 26, 29)
                 })  Items["Button"]:AddToTheme({BackgroundColor3 = "Element"})
+
+                Items["Stroke"] = Instances:Create("UIStroke", {
+                    Parent = Items["Button"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.2,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                })  Items["Stroke"]:AddToTheme({Color = "Outline"})
 
                 Items["Accent"] = Instances:Create("Frame", {
                     Parent = Items["Button"].Instance,
@@ -6518,13 +6801,13 @@ end
                 Instances:Create("UICorner", {
                     Parent = Items["Accent"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 8)
                 })
                 
                 Instances:Create("UICorner", {
                     Parent = Items["Button"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 8)
                 })
                 
                 Items["Text"] = Instances:Create("TextLabel", {
@@ -6532,7 +6815,7 @@ end
                     Name = "\0",
                     FontFace = Library.Font,
                     TextColor3 = FromRGB(240, 240, 240),
-                    TextTransparency = 0.30000001192092896,
+                    TextTransparency = 0.1,
                     Text = Button.Name,
                     AutomaticSize = Enum.AutomaticSize.X,
                     Size = UDim2New(0, 0, 0, 15),
@@ -6583,10 +6866,10 @@ end
                 Items["Button"]:ChangeItemTheme({BackgroundColor3 = "Accent"})
                 Items["Button"]:Tween(nil, {BackgroundColor3 = Library.Theme.Accent})
 
-                Items["Text"]:Tween(nil, {TextColor3 = FromRGB(0, 0, 0), TextTransparency = 0})
+                Items["Text"]:Tween(nil, {TextColor3 = FromRGB(255, 255, 255), TextTransparency = 0})
 
                 if Button.Icon then 
-                    Items["Icon"]:Tween(nil, {ImageColor3 = FromRGB(0, 0, 0), ImageTransparency = 0})
+                    Items["Icon"]:Tween(nil, {ImageColor3 = FromRGB(255, 255, 255), ImageTransparency = 0})
                 end
 
                 task.wait(0.2)
@@ -6595,7 +6878,7 @@ end
                 Items["Button"]:ChangeItemTheme({BackgroundColor3 = "Element"})
                 Items["Button"]:Tween(nil, {BackgroundColor3 = Library.Theme.Element})
 
-                Items["Text"]:Tween(nil, {TextColor3 = Library.Theme.Text, TextTransparency = 0.3})
+                Items["Text"]:Tween(nil, {TextColor3 = Library.Theme.Text, TextTransparency = 0.1})
 
                 if Button.Icon then 
                     Items["Icon"]:Tween(nil, {ImageColor3 = Library.Theme.Text, ImageTransparency = 0.3})
@@ -6992,6 +7275,15 @@ end
                     TextSize = Library.TextSize.Normal,
                     BackgroundColor3 = FromRGB(27, 26, 29)
                 })  Items["RealDropdown"]:AddToTheme({BackgroundColor3 = "Element"})
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["RealDropdown"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.15,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = "Outline"})
                 
                 Instances:Create("UICorner", {
                     Parent = Items["RealDropdown"].Instance,
@@ -7081,15 +7373,46 @@ end
                     CornerRadius = UDimNew(0, 5)
                 })
                 
+                Items["Search"] = Instances:Create("TextBox", {
+                    Parent = Items["OptionHolder"].Instance,
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    Text = "",
+                    PlaceholderText = "Search..",
+                    PlaceholderColor3 = FromRGB(185, 185, 185),
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextSize = Library.TextSize.Normal,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ClearTextOnFocus = false,
+                    ClipsDescendants = true,
+                    Position = UDim2New(0, 8, 0, 8),
+                    Size = UDim2New(1, -16, 0, 26),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = FromRGB(27, 26, 29)
+                })  Items["Search"]:AddToTheme({TextColor3 = "Text", BackgroundColor3 = "Element"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Search"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 6)
+                })
+
+                Instances:Create("UIPadding", {
+                    Parent = Items["Search"].Instance,
+                    Name = "\0",
+                    PaddingLeft = UDimNew(0, 8),
+                    PaddingRight = UDimNew(0, 8)
+                })
+
                 Items["Holder"] = Instances:Create("ScrollingFrame", {
                     Parent = Items["OptionHolder"].Instance,
                     Name = "\0",
                     Active = true,
                     AutomaticCanvasSize = Enum.AutomaticSize.Y,
                     ScrollBarThickness = IsMobile and 5 or 3,
-                    Size = UDim2New(1, -16, 1, -16),
+                    Size = UDim2New(1, -16, 1, -50), -- место под поиск
                     BackgroundTransparency = 1,
-                    Position = UDim2New(0, 8, 0, 8),
+                    Position = UDim2New(0, 8, 0, 42),
                     BackgroundColor3 = FromRGB(255, 255, 255),
                     BorderColor3 = FromRGB(0, 0, 0),
                     BorderSizePixel = 0,
@@ -7106,9 +7429,6 @@ end
 
             --ropdown.Section.Items["Fade"].Instance.Size = UDim2New(1, 0, 0, Dropdown.Section.Items["Content"].Instance.AbsoluteSize.X - 180)
 
-            Items["Text"].Instance.Position = UDim2New(0, 30, 0.5, 0)
-            Items["RealDropdown"].Instance.Position = UDim2New(1, 30, 0, 0)
-
             function Dropdown:Get()
                 return Dropdown.Value
             end
@@ -7118,13 +7438,9 @@ end
             end
 
             function Dropdown:RefreshPosition(Bool)
-                if Bool then
-                    Items["Text"]:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                    Items["RealDropdown"]:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(1, 0, 0, 0)})
-                else
-                    Items["Text"].Instance.Position = UDim2New(0, 30, 0.5, 0)
-                    Items["RealDropdown"].Instance.Position = UDim2New(1, 30, 0, 0)
-                end
+                -- без сдвига: иначе поздно созданные списки оставались уехавшими вправо
+                Items["Text"].Instance.Position = UDim2New(0, 0, 0.5, 0)
+                Items["RealDropdown"].Instance.Position = UDim2New(1, 0, 0, 0)
             end
 
             Items["RealDropdown"]:OnHover(function()
@@ -7163,18 +7479,11 @@ end
                     Items["ArrowIcon"]:Tween(nil, {Rotation = 180, ImageColor3 = FromRGB(255, 255, 255)})
                     Items["Gradient"].Instance.Enabled = true
                     
-                    Library:Thread(function()
-                        for Index, Value in Dropdown.OptionsWithIndexes do 
-                            task.spawn(function()
-                                Value:RefreshPosition(true)
-                            end)
-                            task.wait(0.05)
-                        end
-                    end)
-                    
                     RenderStepped = RunService.RenderStepped:Connect(function()
-                        Items["OptionHolder"].Instance.Position = UDim2New(0, Items["RealDropdown"].Instance.AbsolutePosition.X, 0, Items["RealDropdown"].Instance.AbsolutePosition.Y + Items["RealDropdown"].Instance.AbsoluteSize.Y + 5)
-                        Items["OptionHolder"].Instance.Size = UDim2New(0, Items["RealDropdown"].Instance.AbsoluteSize.X, 0, Dropdown.OptionHolderSize)
+                        local S = Library:SyncPopupScale(Items["OptionHolder"].Instance)
+                        Items["OptionHolder"].Instance.Position = UDim2New(0, Items["RealDropdown"].Instance.AbsolutePosition.X, 0, Items["RealDropdown"].Instance.AbsolutePosition.Y + Items["RealDropdown"].Instance.AbsoluteSize.Y + 5 * S)
+                        -- AbsoluteSize уже умножен на масштаб, а UIScale умножит ещё раз - делим
+                        Items["OptionHolder"].Instance.Size = UDim2New(0, Items["RealDropdown"].Instance.AbsoluteSize.X / S, 0, Dropdown.OptionHolderSize + 34)
                     end)
 
                     for Index, Value in Library.OpenFrames do 
@@ -7185,13 +7494,8 @@ end
 
                     Library.OpenFrames[Dropdown] = Dropdown 
                 else
-                    if not Dropdown.IsOpen then
-                        for Index, Value in Dropdown.OptionsWithIndexes do 
-                            task.spawn(function()
-                                Value:RefreshPosition(false)
-                            end)
-                        end
-                    end
+                    Items["Search"].Instance:ReleaseFocus()
+                    Items["Search"].Instance.Text = "" -- при следующем открытии снова весь список
 
                     if Library.OpenFrames[Dropdown] then 
                         Library.OpenFrames[Dropdown] = nil
@@ -7233,8 +7537,6 @@ end
                 
                 local CompletedSignal = NewTween and NewTween.Tween.Completed
 
-                -- если анимировать было нечего, NewTween оставался nil и тут был краш:
-                -- Debounce навсегда застревал в true и список больше не открывался
                 local function WhenFadeDone(FadeCallback)
                     if CompletedSignal then
                         CompletedSignal:Connect(FadeCallback)
@@ -7296,6 +7598,18 @@ end
                     Library:SafeCall(Dropdown.Callback, Dropdown.Value)
                 end
             end
+
+            local function matches(Name)
+                local Query = string.lower(Items["Search"].Instance.Text)
+                return Query == "" or string.find(string.lower(tostring(Name)), Query, 1, true) ~= nil
+            end
+
+            Library:Connect(Items["Search"].Instance:GetPropertyChangedSignal("Text"), function()
+                for Name, Data in Dropdown.Options do
+                    Data.Button.Instance.Visible = matches(Name)
+                end
+                Items["Holder"].Instance.CanvasPosition = Vector2New(0, 0)
+            end)
 
             function Dropdown:Add(Option)
                 local OptionButton = Instances:Create("TextButton", {
@@ -7376,46 +7690,9 @@ end
                     end
                 end
 
-                function OptionData:RefreshPosition(Bool)
-                    if Bool then 
-                        if OptionData.Selected then
-                            OptionAccent:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 15, 0.5, 0)})
-                        else
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                        end
-                    else
-                        if OptionData.Selected then
-                            OptionAccent.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                            OptionText.Instance.Position = UDim2New(0, 45, 0.5, 0)
-                        else
-                            OptionText.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                        end
-                    end
-
-                    --if Bool then
-                        --OptionAccent:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                    --else
-                        --OptionAccent.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                    --end
-                    
-                    --[[
-                    if Bool then 
-                        if OptionData.Selected then 
-                            OptionAccent:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 15, 0.5, 0)})
-                        else
-                            OptionText:Tween(TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0.5, 0)})
-                        end
-                    else
-                        if OptionData.Selected then
-                            OptionAccent.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                            OptionText.Instance.Position = UDim2New(0, 45, 0.5, 0)
-                        else
-                            OptionText.Instance.Position = UDim2New(0, 30, 0.5, 0)
-                        end
-                    end
-                    --]]
+                function OptionData:RefreshPosition()
+                    OptionAccent.Instance.Position = UDim2New(0, 0, 0.5, 0)
+                    OptionText.Instance.Position = UDim2New(0, OptionData.Selected and 15 or 0, 0.5, 0)
                 end
 
                 function OptionData:Set()
@@ -7474,7 +7751,17 @@ end
 
                 Dropdown.Options[OptionData.Name] = OptionData
                 Dropdown.OptionsWithIndexes[#Dropdown.OptionsWithIndexes+1] = OptionData
-                OptionData:RefreshPosition(false)
+                OptionData:RefreshPosition()
+                OptionButton.Instance.Visible = matches(Option)
+
+                -- список обновили, пока он открыт: новый пункт не должен оказаться под фоном
+                if Dropdown.IsOpen then
+                    local Z = Dropdown.Section.IsSettings and 8 or 3
+                    OptionButton.Instance.ZIndex = Z
+                    for _, Child in OptionButton.Instance:GetDescendants() do
+                        if Child:IsA("GuiObject") then Child.ZIndex = Z end
+                    end
+                end
 
                 return OptionData
             end
@@ -7701,7 +7988,7 @@ end
                     Parent = Divider.Section.Items["Content"].Instance,
                     Name = "\0",
                     BackgroundTransparency = 1,
-                    Size = UDim2New(1, 0, 0, 10),
+                    Size = UDim2New(1, 0, 0, 12),
                     BorderSizePixel = 0,
                     BackgroundColor3 = FromRGB(255, 255, 255)
                 })
@@ -7709,7 +7996,7 @@ end
                 Items["Line"] = Instances:Create("Frame", {
                     Parent = Items["Divider"].Instance,
                     Name = "\0",
-                    BackgroundTransparency = 0.35,
+                    BackgroundTransparency = 0.7,
                     AnchorPoint = Vector2New(0, 0.5),
                     Position = UDim2New(0, 0, 0.5, 0),
                     Size = UDim2New(1, 0, 0, 1),
@@ -7757,14 +8044,14 @@ end
                 Instances:Create("UIListLayout", {
                     Parent = Items["Paragraph"].Instance,
                     Name = "\0",
-                    Padding = UDimNew(0, 3),
+                    Padding = UDimNew(0, 4),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })
 
                 Items["Title"] = Instances:Create("TextLabel", {
                     Parent = Items["Paragraph"].Instance,
                     Name = "\0",
-                    FontFace = Library.Font,
+                    FontFace = Library.FontBold or Library.Font,
                     Text = Paragraph.Name,
                     TextColor3 = FromRGB(240, 240, 240),
                     TextXAlignment = Enum.TextXAlignment.Left,
@@ -7963,6 +8250,907 @@ end
             Image.Items = Items
             Image.Section.Elements[#Image.Section.Elements+1] = Image
             return Image
+        end
+
+        -- ===== Chart: график значений во времени (24H / 7D / 30D / ALL, наведение показывает значение и время) =====
+        -- Section:Chart({ Name = "Trophies", Height = 130, Suffix = "", Decimals = 1,
+        --     Ranges = {{"24H", 86400}, {"7D", 604800}, {"30D", 2592000}, {"ALL", 0}}, Default = "24H" })
+        -- Chart:AddPoint(value [, unixTime])   -- добавить точку (время по умолчанию os.time())
+        -- Chart:SetData({ {t = unix, v = value}, ... })  /  Chart:GetData()  /  Chart:Clear()
+        -- Chart:SetRange("7D")
+        Library.Sections.Chart = function(self, Data)
+            Data = Data or { }
+
+            local Chart = {
+                Window = self.Window,
+                Page = self.Page,
+                Section = self,
+
+                Name = Data.Name or Data.name or "Chart",
+                Flag = Data.Flag or Data.flag or Library:NextFlag(),
+                Height = Data.Height or Data.height or 130,
+                Prefix = Data.Prefix or Data.prefix or "",
+                Suffix = Data.Suffix or Data.suffix or "",
+                Decimals = Data.Decimals or Data.decimals or 1,
+                Color = Data.Color or Data.color,
+                Ranges = Data.Ranges or Data.ranges or {{"24H", 86400}, {"7D", 604800}, {"30D", 2592000}, {"ALL", 0}},
+                Format = Data.Format or Data.format,
+                MaxStored = Data.MaxStored or Data.maxstored or 5000,
+                Callback = Data.Callback or Data.callback or function() end,
+
+                Range = nil,
+                Points = { }
+            }
+
+            Chart.Range = Data.Default or Data.default or Chart.Ranges[1][1]
+
+            local Up, Down = FromRGB(94, 203, 127), FromRGB(235, 87, 87)
+            local HeaderH = Touch(30, 24)
+            local SummaryH = 18
+            local AxisH = 16
+            local ButtonW = Touch(40, 34)
+            local ButtonH = Touch(26, 22)
+            local ColumnW = Touch(4, 3)
+            local Thickness = Touch(3, 2)
+
+            local View = nil
+            local RenderQueued = false
+            local TouchToken = 0
+            local SegPool, ColPool = { }, { }
+
+            local function FormatNumber(Value)
+                if Chart.Format then
+                    local Ok, Result = pcall(Chart.Format, Value)
+                    if Ok then
+                        return tostring(Result)
+                    end
+                end
+
+                Value = Library:Round(Value, Chart.Decimals)
+
+                local Digits = 0
+                if Chart.Decimals < 1 then
+                    Digits = MathClamp(MathFloor(-math.log10(Chart.Decimals) + 0.5), 0, 3)
+                end
+
+                local Text = StringFormat("%." .. Digits .. "f", MathAbs(Value))
+                local Whole, Fraction = string.match(Text, "^(%d+)(.*)$")
+                Whole = string.reverse((string.gsub(string.reverse(Whole), "(%d%d%d)", "%1,")))
+
+                if string.sub(Whole, 1, 1) == "," then
+                    Whole = string.sub(Whole, 2)
+                end
+
+                return (Value < 0 and "-" or "") .. Chart.Prefix .. Whole .. Fraction .. Chart.Suffix
+            end
+
+            local function FormatDelta(Value)
+                if Value == 0 then
+                    return FormatNumber(0)
+                end
+
+                return (Value > 0 and "+" or "") .. FormatNumber(Value)
+            end
+
+            local function FormatTime(T, Long)
+                return os.date(Long and "%d.%m" or "%d.%m %H:%M", T)
+            end
+
+            local function RangeSeconds()
+                for _, Entry in Chart.Ranges do
+                    if Entry[1] == Chart.Range then
+                        return Entry[2] or 0
+                    end
+                end
+
+                return 0
+            end
+
+            local Items = { } do
+                Items["Chart"] = Instances:Create("Frame", {
+                    Parent = Chart.Section.Items["Content"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 0, HeaderH + SummaryH + Chart.Height + AxisH + 6),
+                    BorderSizePixel = 0,
+                    ZIndex = 2,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                -- шапка: название + кнопки диапазонов
+                local ButtonsWidth = #Chart.Ranges * ButtonW + (#Chart.Ranges - 1) * 3
+
+                Items["Title"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontBold or Library.Font,
+                    Text = Chart.Name,
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Size = UDim2New(1, -(ButtonsWidth + 6), 0, HeaderH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Normal,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Title"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["Buttons"] = Instances:Create("Frame", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    AnchorPoint = Vector2New(1, 0),
+                    Position = UDim2New(1, 0, 0, 0),
+                    Size = UDim2New(0, ButtonsWidth, 0, HeaderH),
+                    ZIndex = 3,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                Instances:Create("UIListLayout", {
+                    Parent = Items["Buttons"].Instance,
+                    Name = "\0",
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    HorizontalAlignment = Enum.HorizontalAlignment.Right,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    Padding = UDimNew(0, 3),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                Items["RangeButtons"] = { }
+
+                for Index, Entry in Chart.Ranges do
+                    local Button = Instances:Create("TextButton", {
+                        Parent = Items["Buttons"].Instance,
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        Text = tostring(Entry[1]),
+                        TextColor3 = FromRGB(240, 240, 240),
+                        AutoButtonColor = false,
+                        LayoutOrder = Index,
+                        Size = UDim2New(0, ButtonW, 0, ButtonH),
+                        ZIndex = 3,
+                        TextSize = Library.TextSize.Small,
+                        BackgroundColor3 = FromRGB(31, 30, 41)
+                    })  Button:AddToTheme({BackgroundColor3 = "Element", TextColor3 = "Text"})
+
+                    Instances:Create("UICorner", {
+                        Parent = Button.Instance,
+                        Name = "\0",
+                        CornerRadius = UDimNew(0, 5)
+                    })
+
+                    Items["RangeButtons"][Entry[1]] = Button
+                end
+
+                -- строка: последнее значение + изменение за диапазон
+                Items["Summary"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    RichText = true,
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Position = UDim2New(0, 0, 0, HeaderH),
+                    Size = UDim2New(1, 0, 0, SummaryH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Normal,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Summary"]:AddToTheme({TextColor3 = "Text"})
+
+                -- область графика
+                Items["Plot"] = Instances:Create("Frame", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    Position = UDim2New(0, 0, 0, HeaderH + SummaryH + 2),
+                    Size = UDim2New(1, 0, 0, Chart.Height),
+                    ClipsDescendants = true,
+                    ZIndex = 2,
+                    BackgroundColor3 = FromRGB(31, 30, 41)
+                })  Items["Plot"]:AddToTheme({BackgroundColor3 = "Element"})
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 6)
+                })
+
+                Items["PlotStroke"] = Instances:Create("UIStroke", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Transparency = 0.2,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                })  Items["PlotStroke"]:AddToTheme({Color = "Outline"})
+
+                for _, Fraction in {0.25, 0.5, 0.75} do
+                    local Grid = Instances:Create("Frame", {
+                        Parent = Items["Plot"].Instance,
+                        Name = "\0",
+                        Position = UDim2New(0, 0, Fraction, 0),
+                        Size = UDim2New(1, 0, 0, 1),
+                        BackgroundTransparency = 0.6,
+                        ZIndex = 2,
+                        BackgroundColor3 = FromRGB(46, 45, 60)
+                    })  Grid:AddToTheme({BackgroundColor3 = "Outline"})
+                end
+
+                Items["Canvas"] = Instances:Create("Frame", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 1, 0),
+                    ZIndex = 3,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                Items["Empty"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.45,
+                    TextWrapped = true,
+                    Size = UDim2New(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Visible = false,
+                    ZIndex = 4,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Empty"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["High"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.4,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Position = UDim2New(0, 6, 0, 2),
+                    Size = UDim2New(0.5, -6, 0, 14),
+                    BackgroundTransparency = 1,
+                    ZIndex = 4,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["High"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["Low"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.4,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    AnchorPoint = Vector2New(0, 1),
+                    Position = UDim2New(0, 6, 1, -2),
+                    Size = UDim2New(0.5, -6, 0, 14),
+                    BackgroundTransparency = 1,
+                    ZIndex = 4,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["Low"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["EndDot"] = Instances:Create("Frame", {
+                    Parent = Items["Canvas"].Instance,
+                    Name = "\0",
+                    AnchorPoint = Vector2New(0.5, 0.5),
+                    Size = UDim2New(0, 7, 0, 7),
+                    Visible = false,
+                    ZIndex = 6,
+                    BackgroundColor3 = Up
+                })
+
+                Instances:Create("UICorner", {
+                    Parent = Items["EndDot"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(1, 0)
+                })
+
+                Items["VLine"] = Instances:Create("Frame", {
+                    Parent = Items["Canvas"].Instance,
+                    Name = "\0",
+                    AnchorPoint = Vector2New(0.5, 0),
+                    Size = UDim2New(0, 1, 1, 0),
+                    BackgroundTransparency = 0.6,
+                    Visible = false,
+                    ZIndex = 5,
+                    BackgroundColor3 = FromRGB(240, 240, 240)
+                })  Items["VLine"]:AddToTheme({BackgroundColor3 = "Text"})
+
+                Items["HoverDot"] = Instances:Create("Frame", {
+                    Parent = Items["Canvas"].Instance,
+                    Name = "\0",
+                    AnchorPoint = Vector2New(0.5, 0.5),
+                    Size = UDim2New(0, 9, 0, 9),
+                    Visible = false,
+                    ZIndex = 7,
+                    BackgroundColor3 = Up
+                })
+
+                Instances:Create("UICorner", {
+                    Parent = Items["HoverDot"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(1, 0)
+                })
+
+                Instances:Create("UIStroke", {
+                    Parent = Items["HoverDot"].Instance,
+                    Name = "\0",
+                    Thickness = 2,
+                    Color = FromRGB(15, 15, 20)
+                })
+
+                Items["Tooltip"] = Instances:Create("TextLabel", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    RichText = true,
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    AutomaticSize = Enum.AutomaticSize.XY,
+                    Size = UDim2New(0, 0, 0, 0),
+                    Visible = false,
+                    ZIndex = 9,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(9, 9, 13)
+                })  Items["Tooltip"]:AddToTheme({TextColor3 = "Text", BackgroundColor3 = "Background 2"})
+
+                Instances:Create("UIPadding", {
+                    Parent = Items["Tooltip"].Instance,
+                    Name = "\0",
+                    PaddingTop = UDimNew(0, 5),
+                    PaddingBottom = UDimNew(0, 5),
+                    PaddingLeft = UDimNew(0, 7),
+                    PaddingRight = UDimNew(0, 7)
+                })
+
+                Instances:Create("UICorner", {
+                    Parent = Items["Tooltip"].Instance,
+                    Name = "\0",
+                    CornerRadius = UDimNew(0, 6)
+                })
+
+                Items["TooltipStroke"] = Instances:Create("UIStroke", {
+                    Parent = Items["Tooltip"].Instance,
+                    Name = "\0",
+                    Thickness = 1,
+                    Color = Library.Theme.Outline,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                })  Items["TooltipStroke"]:AddToTheme({Color = "Outline"})
+
+                -- ловит мышь / палец над графиком
+                Items["Hit"] = Instances:Create("Frame", {
+                    Parent = Items["Plot"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 1, 0),
+                    ZIndex = 10,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })
+
+                -- подписи по краям: время начала и конца диапазона
+                local AxisY = HeaderH + SummaryH + Chart.Height + 4
+
+                Items["AxisLeft"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.45,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Position = UDim2New(0, 0, 0, AxisY),
+                    Size = UDim2New(0.5, 0, 0, AxisH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["AxisLeft"]:AddToTheme({TextColor3 = "Text"})
+
+                Items["AxisRight"] = Instances:Create("TextLabel", {
+                    Parent = Items["Chart"].Instance,
+                    Name = "\0",
+                    FontFace = Library.FontRegular or Library.Font,
+                    Text = "",
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextTransparency = 0.45,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    AnchorPoint = Vector2New(1, 0),
+                    Position = UDim2New(1, 0, 0, AxisY),
+                    Size = UDim2New(0.5, 0, 0, AxisH),
+                    BackgroundTransparency = 1,
+                    ZIndex = 3,
+                    TextSize = Library.TextSize.Small,
+                    BackgroundColor3 = FromRGB(255, 255, 255)
+                })  Items["AxisRight"]:AddToTheme({TextColor3 = "Text"})
+            end
+
+            local function HideHover()
+                Items["VLine"].Instance.Visible = false
+                Items["HoverDot"].Instance.Visible = false
+                Items["Tooltip"].Instance.Visible = false
+            end
+
+            local function PoolItem(Pool, Index, Parent, ZIndex)
+                local Item = Pool[Index]
+
+                if not Item then
+                    Item = InstanceNew("Frame")
+                    Item.Name = "\0"
+                    Item.BorderSizePixel = 0
+                    Item.ZIndex = ZIndex
+                    Item.Parent = Parent
+                    Pool[Index] = Item
+                end
+
+                Item.Visible = true
+                return Item
+            end
+
+            local function HidePool(Pool, From)
+                for Index = From, #Pool do
+                    Pool[Index].Visible = false
+                end
+            end
+
+            local function UpdateRangeButtons()
+                for Name, Button in Items["RangeButtons"] do
+                    if Name == Chart.Range then
+                        Button:ChangeItemTheme({BackgroundColor3 = "Accent", TextColor3 = "Text"})
+                    else
+                        Button:ChangeItemTheme({BackgroundColor3 = "Element", TextColor3 = "Text"})
+                    end
+
+                    Button.Instance.TextTransparency = Name == Chart.Range and 0 or 0.35
+                end
+            end
+
+            local function ShowEmpty(Text)
+                View = nil
+                Items["Empty"].Instance.Text = Text
+                Items["Empty"].Instance.Visible = true
+                Items["High"].Instance.Text = ""
+                Items["Low"].Instance.Text = ""
+                Items["Summary"].Instance.Text = ""
+                Items["AxisLeft"].Instance.Text = ""
+                Items["AxisRight"].Instance.Text = ""
+                Items["EndDot"].Instance.Visible = false
+                HidePool(SegPool, 1)
+                HidePool(ColPool, 1)
+                HideHover()
+            end
+
+            local function Render()
+                RenderQueued = false
+
+                local Plot = Items["Plot"].Instance
+                local W, H = Plot.AbsoluteSize.X, Plot.AbsoluteSize.Y
+
+                if W < 20 or H < 20 then
+                    return
+                end
+
+                -- диапазон считается от текущего времени, а не от последней точки
+                local Limit = RangeSeconds()
+                local FromT = Limit > 0 and (os.time() - Limit) or -math.huge
+                local List = { }
+
+                for _, Point in Chart.Points do
+                    if Point.t >= FromT then
+                        List[#List + 1] = Point
+                    end
+                end
+
+                if #List < 2 then
+                    ShowEmpty(#Chart.Points < 2 and "No data yet" or "Not enough data for this range")
+                    return
+                end
+
+                Items["Empty"].Instance.Visible = false
+
+                local First, Last = List[1], List[#List]
+                local Delta = Last.v - First.v
+                local Color = Chart.Color or (Delta > 0 and Up or Delta < 0 and Down or Library.Theme.Accent)
+
+                local Min, Max = math.huge, -math.huge
+
+                for _, Point in List do
+                    if Point.v < Min then Min = Point.v end
+                    if Point.v > Max then Max = Point.v end
+                end
+
+                local T0 = First.t
+                local T1 = Last.t > T0 and Last.t or T0 + 1
+                local Flat = Max == Min
+                local Span = Flat and 1 or (Max - Min)
+                local PadTop, PadBottom = 18, 18
+
+                local function X(T)
+                    return (T - T0) / (T1 - T0) * W
+                end
+
+                local function Y(V)
+                    if Flat then
+                        return H / 2
+                    end
+
+                    return H - PadBottom - (V - Min) / Span * (H - PadTop - PadBottom)
+                end
+
+                -- прореживание: в каждом "ведре" времени остаются минимум и максимум, поэтому пики не теряются
+                local Buckets = MathClamp(MathFloor(W / 6), 20, 120)
+                local Pts = { }
+
+                if #List <= Buckets * 2 then
+                    Pts = List
+                else
+                    local Current, MinP, MaxP = nil, nil, nil
+
+                    local function Flush()
+                        if not MinP then
+                            return
+                        end
+
+                        if MinP == MaxP then
+                            Pts[#Pts + 1] = MinP
+                        elseif MinP.t <= MaxP.t then
+                            Pts[#Pts + 1] = MinP
+                            Pts[#Pts + 1] = MaxP
+                        else
+                            Pts[#Pts + 1] = MaxP
+                            Pts[#Pts + 1] = MinP
+                        end
+
+                        MinP, MaxP = nil, nil
+                    end
+
+                    for _, Point in List do
+                        local Bucket = MathClamp(MathFloor((Point.t - T0) / (T1 - T0) * Buckets), 0, Buckets - 1)
+
+                        if Bucket ~= Current then
+                            Flush()
+                            Current = Bucket
+                        end
+
+                        if not MinP or Point.v < MinP.v then MinP = Point end
+                        if not MaxP or Point.v > MaxP.v then MaxP = Point end
+                    end
+
+                    Flush()
+
+                    if Pts[1] ~= First then
+                        TableInsert(Pts, 1, First)
+                    end
+
+                    if Pts[#Pts] ~= Last then
+                        Pts[#Pts + 1] = Last
+                    end
+                end
+
+                local Xs, Ys = { }, { }
+
+                for Index, Point in Pts do
+                    Xs[Index] = X(Point.t)
+                    Ys[Index] = Y(Point.v)
+                end
+
+                local Canvas = Items["Canvas"].Instance
+
+                -- заливка под линией: тонкие колонки с интерполяцией по линии
+                local Columns = math.ceil(W / ColumnW)
+                local Seg = 1
+
+                for Column = 1, Columns do
+                    local Left = (Column - 1) * ColumnW
+                    local Mid = Left + ColumnW / 2
+
+                    while Seg < #Pts - 1 and Xs[Seg + 1] < Mid do
+                        Seg += 1
+                    end
+
+                    local X1, X2, Y1, Y2 = Xs[Seg], Xs[Seg + 1], Ys[Seg], Ys[Seg + 1]
+                    local Alpha = X2 > X1 and MathClamp((Mid - X1) / (X2 - X1), 0, 1) or 0
+                    local Top = Y1 + (Y2 - Y1) * Alpha
+
+                    local Col = PoolItem(ColPool, Column, Canvas, 3)
+                    Col.BackgroundColor3 = Color
+                    Col.BackgroundTransparency = 0.86
+                    Col.Position = UDim2FromOffset(Left, Top)
+                    Col.Size = UDim2FromOffset(ColumnW, math.max(H - Top, 0))
+                end
+
+                HidePool(ColPool, Columns + 1)
+
+                -- линия: повёрнутые прямоугольники между соседними точками
+                for Index = 1, #Pts - 1 do
+                    local X1, Y1, X2, Y2 = Xs[Index], Ys[Index], Xs[Index + 1], Ys[Index + 1]
+                    local DX, DY = X2 - X1, Y2 - Y1
+
+                    local Line = PoolItem(SegPool, Index, Canvas, 4)
+                    Line.BackgroundColor3 = Color
+                    Line.AnchorPoint = Vector2New(0.5, 0.5)
+                    Line.Size = UDim2FromOffset(math.sqrt(DX * DX + DY * DY) + 1, Thickness)
+                    Line.Position = UDim2FromOffset((X1 + X2) / 2, (Y1 + Y2) / 2)
+                    Line.Rotation = math.deg(math.atan2(DY, DX))
+                end
+
+                HidePool(SegPool, #Pts)
+
+                Items["EndDot"].Instance.BackgroundColor3 = Color
+                Items["EndDot"].Instance.Position = UDim2FromOffset(Xs[#Pts], Ys[#Pts])
+                Items["EndDot"].Instance.Visible = true
+
+                -- тексты
+                local Long = (T1 - T0) > 2 * 86400
+
+                Items["Summary"].Instance.Text = StringFormat(
+                    "<b>%s</b>   %s",
+                    FormatNumber(Last.v),
+                    Library:ToRich((Delta > 0 and "▲ " or Delta < 0 and "▼ " or "") .. FormatDelta(Delta), Color)
+                )
+                Items["High"].Instance.Text = "High " .. FormatNumber(Max)
+                Items["Low"].Instance.Text = "Low " .. FormatNumber(Min)
+                Items["AxisLeft"].Instance.Text = FormatTime(T0, Long)
+                Items["AxisRight"].Instance.Text = FormatTime(T1, Long)
+
+                View = { List = List, T0 = T0, T1 = T1, W = W, H = H, X = X, Y = Y, First = First, Color = Color, Long = Long }
+                HideHover()
+            end
+
+            local function QueueRender()
+                if RenderQueued then
+                    return
+                end
+
+                RenderQueued = true
+                task.defer(Render)
+            end
+
+            local function Inspect(ScreenX)
+                if not View then
+                    return
+                end
+
+                local Plot = Items["Plot"].Instance
+                local Alpha = MathClamp((ScreenX - Plot.AbsolutePosition.X) / math.max(Plot.AbsoluteSize.X, 1), 0, 1)
+                local Target = View.T0 + Alpha * (View.T1 - View.T0)
+
+                -- ближайшая точка (бинарный поиск по времени)
+                local List = View.List
+                local Low, High = 1, #List
+
+                while Low < High do
+                    local Mid = MathFloor((Low + High) / 2)
+
+                    if List[Mid].t < Target then
+                        Low = Mid + 1
+                    else
+                        High = Mid
+                    end
+                end
+
+                local Best = List[Low]
+
+                if Low > 1 and MathAbs(List[Low - 1].t - Target) < MathAbs(Best.t - Target) then
+                    Best = List[Low - 1]
+                end
+
+                local PX, PY = View.X(Best.t), View.Y(Best.v)
+                local Change = Best.v - View.First.v
+
+                local DeltaColor = Change > 0 and Up or Change < 0 and Down or FromRGB(160, 160, 170)
+
+                Items["VLine"].Instance.Position = UDim2FromOffset(PX, 0)
+                Items["VLine"].Instance.Visible = true
+
+                Items["HoverDot"].Instance.BackgroundColor3 = View.Color
+                Items["HoverDot"].Instance.Position = UDim2FromOffset(PX, PY)
+                Items["HoverDot"].Instance.Visible = true
+
+                local Tip = Items["Tooltip"].Instance
+                Tip.Text = StringFormat(
+                    "<b>%s</b>\n%s\n%s",
+                    FormatNumber(Best.v),
+                    os.date("%d.%m.%Y %H:%M", Best.t),
+                    Library:ToRich(FormatDelta(Change) .. " from start", DeltaColor)
+                )
+
+                local FractionX = PX / View.W
+                local AnchorX = FractionX < 0.3 and 0 or FractionX > 0.7 and 1 or 0.5
+                local Below = PY < View.H * 0.5
+
+                Tip.AnchorPoint = Vector2New(AnchorX, Below and 0 or 1)
+                Tip.Position = UDim2FromOffset(MathClamp(PX, 6, View.W - 6), Below and PY + 12 or PY - 12)
+                Tip.Visible = true
+            end
+
+            -- мышь
+            Library:Connect(Items["Hit"].Instance.MouseMoved, function(X)
+                Inspect(X)
+            end)
+
+            Library:Connect(Items["Hit"].Instance.MouseLeave, function()
+                HideHover()
+            end)
+
+            -- палец: тап или горизонтальный свайп; вертикальный свайп оставляем прокрутке страницы
+            Items["Hit"]:Connect("InputBegan", function(Input)
+                if Input.UserInputType ~= Enum.UserInputType.Touch then
+                    return
+                end
+
+                local StartPosition = Input.Position
+                local Armed = false
+                local Moved = false
+                local Changed
+
+                Changed = Input.Changed:Connect(function()
+                    if Input.UserInputState == Enum.UserInputState.Change then
+                        local Delta = Input.Position - StartPosition
+
+                        if MathAbs(Delta.X) > 6 or MathAbs(Delta.Y) > 6 then
+                            Moved = true
+                        end
+
+                        if not Armed and MathAbs(Delta.X) > 6 and MathAbs(Delta.X) > MathAbs(Delta.Y) then
+                            Armed = true
+                        end
+
+                        if Armed then
+                            Inspect(Input.Position.X)
+                        end
+                    elseif Input.UserInputState == Enum.UserInputState.End then
+                        if Changed then
+                            Changed:Disconnect()
+                            Changed = nil
+                        end
+
+                        if not Armed and not Moved then
+                            Inspect(Input.Position.X)
+                        end
+
+                        TouchToken += 1
+                        local Token = TouchToken
+
+                        task.delay(2.5, function()
+                            if Token == TouchToken then
+                                HideHover()
+                            end
+                        end)
+                    end
+                end)
+            end)
+
+            -- кнопки диапазонов
+            for Name, Button in Items["RangeButtons"] do
+                Library:TapConnect(Button, function()
+                    Chart:SetRange(Name)
+                end)
+            end
+
+            Library:Connect(Items["Plot"].Instance:GetPropertyChangedSignal("AbsoluteSize"), QueueRender)
+
+            function Chart:SetRange(Name)
+                local Found = false
+
+                for _, Entry in Chart.Ranges do
+                    if Entry[1] == Name then
+                        Found = true
+                        break
+                    end
+                end
+
+                if not Found then
+                    return
+                end
+
+                Chart.Range = Name
+                Library.Flags[Chart.Flag] = Name
+
+                UpdateRangeButtons()
+                Render()
+
+                if Chart.Callback then
+                    Library:SafeCall(Chart.Callback, Name)
+                end
+            end
+
+            local function Normalize(List)
+                local Result = { }
+
+                for _, Entry in List or { } do
+                    local T = Entry.t or Entry.T or Entry[1]
+                    local V = Entry.v or Entry.V or Entry[2]
+
+                    if type(Entry) == "table" and tonumber(T) and tonumber(V) then
+                        Result[#Result + 1] = { t = tonumber(T), v = tonumber(V) }
+                    end
+                end
+
+                table.sort(Result, function(A, B)
+                    return A.t < B.t
+                end)
+
+                return Result
+            end
+
+            function Chart:SetData(List)
+                Chart.Points = Normalize(List)
+
+                while #Chart.Points > Chart.MaxStored do
+                    TableRemove(Chart.Points, 1)
+                end
+
+                QueueRender()
+            end
+
+            function Chart:AddPoint(Value, T)
+                Value = tonumber(Value)
+
+                if not Value then
+                    return
+                end
+
+                T = tonumber(T) or os.time()
+
+                local Points = Chart.Points
+                Points[#Points + 1] = { t = T, v = Value }
+
+                if #Points > 1 and Points[#Points - 1].t > T then
+                    table.sort(Points, function(A, B)
+                        return A.t < B.t
+                    end)
+                end
+
+                if #Points > Chart.MaxStored then
+                    TableRemove(Points, 1)
+                end
+
+                QueueRender()
+            end
+
+            function Chart:GetData()
+                return TableClone(Chart.Points)
+            end
+
+            function Chart:Clear()
+                Chart.Points = { }
+                QueueRender()
+            end
+
+            function Chart:Refresh()
+                QueueRender()
+            end
+
+            function Chart:SetVisibility(Bool)
+                Items["Chart"].Instance.Visible = Bool
+            end
+
+            function Chart:RefreshPosition(Bool)
+            end
+
+            if Data.Points or Data.points or Data.Data then
+                Chart.Points = Normalize(Data.Points or Data.points or Data.Data)
+            end
+
+            Library.Flags[Chart.Flag] = Chart.Range
+
+            Library.SetFlags[Chart.Flag] = function(Value)
+                Chart:SetRange(Value)
+            end
+
+            UpdateRangeButtons()
+            QueueRender()
+
+            Chart.Items = Items
+            Chart.Section.Elements[#Chart.Section.Elements + 1] = Chart
+            return Chart
         end
 
         Library.Sections.Keybind = function(self, Data)
@@ -8508,7 +9696,7 @@ end)
                 Instances:Create("UICorner", {
                     Parent = Items["Textbox"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["Background"] = Instances:Create("Frame", {
@@ -8527,7 +9715,7 @@ end)
                 Instances:Create("UICorner", {
                     Parent = Items["Background"].Instance,
                     Name = "\0",
-                    CornerRadius = UDimNew(0, 4)
+                    CornerRadius = UDimNew(0, 7)
                 })
                 
                 Items["Input"] = Instances:Create("TextBox", {
@@ -8550,6 +9738,8 @@ end)
                 })  Items["Input"]:AddToTheme({TextColor3 = "Text"})               
             end
             
+            Textbox.Input = Items["Input"]
+
             function Textbox:Get()
                 return Textbox.Value
             end
@@ -9044,58 +10234,728 @@ end)
     "Grape", "Steel", "Peach", "Nebula", "Mint"
 }
 
-        local BackgroundPresets = {
-            ["None"]       = "",
-            ["Komaru"]     = "https://i.pinimg.com/736x/45/54/22/455422b179773ef4d869da5f045c0a87.jpg",
-            ["Colette"]    = "https://wimg.rule34.xxx//samples/2118/sample_51a5204c1e81bddee13b7917bf9a2dab.jpg?12937938",
-            ["Cool Cat"]   = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQSJC4BF9BZKrLhTM1CfGXq99AmAa5LUa5xSF3fB9Iv--C4Y7_JsCfU8WM5&s=10",
-            ["Manul"]      = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT7DUQIPkF7LEDBmIwTvsnAqy0-x3HqnWOGtFqeuj-43VaTxs7vutkEJHct&s=10",
-            ["Kimono girl"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/4c6bd678919010d9f7cd7fd691eec647ce972634.jpg",
-            ["Pink Forest"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/592660/08b604ae36bf422340ece2500abe06f74db32d21.jpg",
-            ["Cherry blossom"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1451160/b62b4c80386fcfe43305119da5a175cd60c762ef.jpg",
-            ["Sky 2"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a19ecc90dd9ba74cc4f2555309494bad7f181b36.jpg",
-            ["Meteor Shower"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/386480/119a5e4828facc5f55a992cb27d4a4b25dd57241.jpg",
-            ["hellolady09"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/783120/af467105962854ada8e20e5d76e5fdf3080c3a15.jpg",
-            ["waiter"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/836c12da5ed7086e3aa23be74b8f7dfd021ee3cd.jpg",
-            ["Violet space!"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/814ae91d5b72ed0ab13abfd7bedc1d1eb759101a.jpg",
-            ["Cloudy Sky"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/963690/16e8267f1d5da51ed0eb24f46184f44fc4338541.jpg",
-            ["Maid"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/c71963b9fba8b79bc480e363d16f9faac5f44445.jpg",
-            ["暗泽之上，荼蘼盛开"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/645690/06e52a6057125c91e4d88fd00e1f486bdee9a654.jpg",
-            ["Kama"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/574310/3ef665fb33673b4dd67dbe6395f7841534cc6500.jpg",
-            ["Twilight Forest"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/38501ffcc231fb7a519c6d7a531cada4edcc42ed.jpg",
-            ["Omensight's Voden"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/455820/035b78eff6f984ec077bf01c8a7bbc12629eed72.jpg",
-            ["xuemei background"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1138080/5c5fe7fb30ef98ebb3fe5a333f985056f668f5fd.jpg",
-            ["Red Moon Rising"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/485630/100bfd0fb764b30751b39e2b7b1e0bc1aa5f8792.jpg",
-            ["The Dimension"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/454230/a4eb017fae148680b9e48a39ac857e34ddf0cc68.jpg",
-            ["Space clouds"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/469890/efe44b17b3c844055387e904a558a1801b4288b9.jpg",
-            ["Idol"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328530/71ed3e4f9b0bbf7a01fd1a9c864a2081a3ef0e5c.jpg",
-            ["Shunsetsuhen"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1031480/2f34e01a7188eb567595e0f2938d84650db50904.jpg",
-            ["Draetheus V"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/277430/8180d4ba76bb9eefccd9ccad5b4c4dd1228ba302.jpg",
-            ["Rest my Hero"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1054050/e77a2dfc806e924ca9ac8adf5d45c497d6d19c92.jpg",
-            ["Shy"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/b3bc5a3202bb4519e3fc7091c1cd6b46b52dec08.jpg",
-            ["Artistic Maiden"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/685680/1d56ee485ec1d347a6122353a76baec76d05bf4e.jpg",
-            ["Stellar"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/374050/176e2db29a385b70d31dddca063556ef1111ec02.jpg",
-            ["Green space!"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/7a59920d91b49e211ecdcb7f0f7f655af3925298.jpg",
-            ["Paragon"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328670/c63422cc646706b8cc99bca0a626caaf0a190633.jpg",
-            ["Gazing Sun"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/582270/3ef3f78606fc5ce8d668f6a1ac0e5e13e1d24727.jpg",
-            ["Eden"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/315810/183c2345205822bbbd38e7cc464f9927339cf889.jpg",
-            ["Vanilla, Chocolat"]   = "https://c4.wallpaperflare.com/wallpaper/851/80/843/vanilla-neko-para-neko-para-anime-anime-girls-wallpaper-preview.jpg",
-            ["The Coffin of andy and Leyley"]      = "https://wallpaperaccess.com/full/25774870.jpg",
-            ["Space 1"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a6317be5d9441ed221855af911e0e6cadea274c3.jpg",
-            ["Forest Sunrise"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/3667ec44115994012f6bc9b9811cf104f639c7a0.jpg",
-            ["Patricia"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1010600/3d8713ffcda749bd51aad31695cadb195e13fdc8.jpg",
-            ["Forest"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/960990/02fff5d870d64d22355ce8c82dc93ec3d9dd476c.jpg",
-            ["Distant Galaxy"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/372480/17468a65ef0c259e2f74bd713008d7b9725843f2.jpg",
-            ["NGC 1275"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/377570/9bc4053156b36ed26b9399e0c916dc2e58d70a76.jpeg",
-            ["Singing is the best"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/943980/c72bade163febce3264916971f153e9b13741742.jpg",
-            ["homeparty"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/820770/a674a281510f6be4ab9765537a05f74c8cf55250.jpg",
-            ["Twin Moons"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/313630/56c44cbe838d1c7ffc6033cbf05aadc1afb82705.jpg",
-            ["Nyan Space"]     = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/415420/65ac4e5dda94a9c69b262bd17444d6108a4eadce.jpg",
-            ["Spirit Dance"]    = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/785840/24fe2ce3389df1dd18919a9628a7f52ff08abc46.jpg",
-            ["Sakura Magical Beach"] = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/581520/667f4d1663a55b5f18073e6e8065603e416e8dc4.jpg",
-            ["Aisia Mayfield"]   = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/487430/24563675b825e23ca4ca05dd2e648d83ea06d9ed.jpg",
-            ["USSR"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/244410/630436567ca4f651f18b597c752247e2cca6ce74.jpg",
-            ["Frozen Skies"]      = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/389650/65bae7f0e62cd8c96d83819e1bd67c507399a495.jpg",
+        -- ==================== THEME PRESETS ====================
+        -- Один список: фон + цвета интерфейса. Новый пресет добавляется ОДНОЙ записью,
+        -- в списке dropdown он появится сам. Url - ссылка на картинку фона, остальное
+        -- (все поля необязательные) - цвета, ровно как в схемах вроде Mono:
+        --   ["Colette"] = {
+        --       Url = "https://...jpg",
+        --       ["Accent"] = FromRGB(255, 120, 160),          -- первый цвет градиента
+        --       ["AccentGradient"] = FromRGB(160, 90, 255),   -- второй цвет градиента
+        --       ["Background 2"] = FromRGB(9, 9, 11),
+        --       ["Background"] = FromRGB(15, 15, 17),
+        --       ["Section Background 2"] = FromRGB(24, 24, 27),
+        --       ["Section Background"] = FromRGB(19, 19, 22),
+        --       ["Section Top"] = FromRGB(28, 28, 31),
+        --       ["Element"] = FromRGB(33, 33, 37),
+        --       ["Outline"] = FromRGB(44, 44, 48),
+        --       ["Text"] = FromRGB(244, 244, 245),
+        --   },
+        -- Можно указать только часть ключей: остальные останутся как были.
+        -- Вместо ключей можно написать Scheme = "Rose" (готовая схема из Color Scheme)
+        -- или Interface = FromRGB(...) (быстро: все фоны считаются из одного цвета).
+        local ThemePresets = {
+            ["None"]       = { Url = "" },
+            ["Komaru"]     = {
+                Url = "https://i.pinimg.com/736x/45/54/22/455422b179773ef4d869da5f045c0a87.jpg",
+                -- цвета как в схеме Rose
+                ["AccentGradient"] = FromRGB(251, 146, 190),
+                ["Accent"] = FromRGB(244, 63, 118),
+                ["Background 2"] = FromRGB(16, 8, 12),
+                ["Background"] = FromRGB(22, 13, 18),
+                ["Section Background 2"] = FromRGB(32, 19, 26),
+                ["Section Background"] = FromRGB(27, 16, 22),
+                ["Section Top"] = FromRGB(38, 22, 30),
+                ["Element"] = FromRGB(45, 27, 36),
+                ["Outline"] = FromRGB(58, 36, 46),
+                ["Text"] = FromRGB(247, 235, 241),
+            },
+            ["Colette"]    = {
+                Url = "https://wimg.rule34.xxx//samples/2118/sample_51a5204c1e81bddee13b7917bf9a2dab.jpg?12937938",
+                -- цвета как в схеме Peach
+                ["AccentGradient"] = FromRGB(254, 202, 182),
+                ["Accent"] = FromRGB(251, 146, 120),
+                ["Background 2"] = FromRGB(17, 11, 9),
+                ["Background"] = FromRGB(24, 16, 13),
+                ["Section Background 2"] = FromRGB(37, 25, 20),
+                ["Section Background"] = FromRGB(31, 21, 17),
+                ["Section Top"] = FromRGB(43, 29, 24),
+                ["Element"] = FromRGB(51, 35, 29),
+                ["Outline"] = FromRGB(69, 47, 39),
+                ["Text"] = FromRGB(252, 240, 234),
+            },
+            ["Cool Cat"]   = {
+                Url = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQSJC4BF9BZKrLhTM1CfGXq99AmAa5LUa5xSF3fB9Iv--C4Y7_JsCfU8WM5&s=10",
+                -- цвета как в схеме Ocean
+                ["AccentGradient"] = FromRGB(94, 234, 212),
+                ["Accent"] = FromRGB(20, 184, 166),
+                ["Background 2"] = FromRGB(6, 14, 18),
+                ["Background"] = FromRGB(10, 20, 26),
+                ["Section Background 2"] = FromRGB(17, 30, 37),
+                ["Section Background"] = FromRGB(13, 25, 31),
+                ["Section Top"] = FromRGB(19, 34, 42),
+                ["Element"] = FromRGB(24, 42, 50),
+                ["Outline"] = FromRGB(32, 52, 60),
+                ["Text"] = FromRGB(226, 244, 245),
+            },
+            ["Manul"]      = {
+                Url = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT7DUQIPkF7LEDBmIwTvsnAqy0-x3HqnWOGtFqeuj-43VaTxs7vutkEJHct&s=10",
+                -- цвета как в схеме Coffee
+                ["AccentGradient"] = FromRGB(231, 196, 155),
+                ["Accent"] = FromRGB(193, 138, 89),
+                ["Background 2"] = FromRGB(14, 11, 8),
+                ["Background"] = FromRGB(20, 16, 12),
+                ["Section Background 2"] = FromRGB(31, 25, 19),
+                ["Section Background"] = FromRGB(26, 21, 16),
+                ["Section Top"] = FromRGB(36, 29, 22),
+                ["Element"] = FromRGB(44, 35, 27),
+                ["Outline"] = FromRGB(58, 47, 36),
+                ["Text"] = FromRGB(245, 238, 229),
+            },
+            ["Kimono girl"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/4c6bd678919010d9f7cd7fd691eec647ce972634.jpg",
+                -- цвета как в схеме Crimson
+                ["AccentGradient"] = FromRGB(248, 113, 113),
+                ["Accent"] = FromRGB(220, 38, 38),
+                ["Background 2"] = FromRGB(16, 7, 7),
+                ["Background"] = FromRGB(23, 11, 11),
+                ["Section Background 2"] = FromRGB(35, 17, 17),
+                ["Section Background"] = FromRGB(30, 14, 14),
+                ["Section Top"] = FromRGB(41, 20, 20),
+                ["Element"] = FromRGB(49, 24, 24),
+                ["Outline"] = FromRGB(66, 33, 33),
+                ["Text"] = FromRGB(247, 233, 233),
+            },
+            ["Pink Forest"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/592660/08b604ae36bf422340ece2500abe06f74db32d21.jpg",
+                -- цвета как в схеме Sakura
+                ["AccentGradient"] = FromRGB(252, 190, 222),
+                ["Accent"] = FromRGB(236, 110, 173),
+                ["Background 2"] = FromRGB(18, 12, 16),
+                ["Background"] = FromRGB(25, 17, 22),
+                ["Section Background 2"] = FromRGB(38, 26, 33),
+                ["Section Background"] = FromRGB(32, 22, 28),
+                ["Section Top"] = FromRGB(44, 30, 39),
+                ["Element"] = FromRGB(53, 36, 46),
+                ["Outline"] = FromRGB(70, 48, 61),
+                ["Text"] = FromRGB(250, 238, 245),
+            },
+            ["Cherry blossom"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1451160/b62b4c80386fcfe43305119da5a175cd60c762ef.jpg",
+                -- цвета как в схеме Sakura
+                ["AccentGradient"] = FromRGB(252, 190, 222),
+                ["Accent"] = FromRGB(236, 110, 173),
+                ["Background 2"] = FromRGB(18, 12, 16),
+                ["Background"] = FromRGB(25, 17, 22),
+                ["Section Background 2"] = FromRGB(38, 26, 33),
+                ["Section Background"] = FromRGB(32, 22, 28),
+                ["Section Top"] = FromRGB(44, 30, 39),
+                ["Element"] = FromRGB(53, 36, 46),
+                ["Outline"] = FromRGB(70, 48, 61),
+                ["Text"] = FromRGB(250, 238, 245),
+            },
+            ["Sky 2"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a19ecc90dd9ba74cc4f2555309494bad7f181b36.jpg",
+                -- цвета как в схеме Arctic
+                ["AccentGradient"] = FromRGB(224, 242, 254),
+                ["Accent"] = FromRGB(125, 211, 252),
+                ["Background 2"] = FromRGB(10, 14, 18),
+                ["Background"] = FromRGB(15, 20, 26),
+                ["Section Background 2"] = FromRGB(24, 31, 40),
+                ["Section Background"] = FromRGB(20, 26, 34),
+                ["Section Top"] = FromRGB(28, 36, 47),
+                ["Element"] = FromRGB(34, 43, 56),
+                ["Outline"] = FromRGB(46, 58, 74),
+                ["Text"] = FromRGB(238, 246, 252),
+            },
+            ["Meteor Shower"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/386480/119a5e4828facc5f55a992cb27d4a4b25dd57241.jpg",
+                -- цвета как в схеме Midnight
+                ["AccentGradient"] = FromRGB(129, 140, 248),
+                ["Accent"] = FromRGB(99, 102, 241),
+                ["Background 2"] = FromRGB(7, 8, 14),
+                ["Background"] = FromRGB(12, 13, 22),
+                ["Section Background 2"] = FromRGB(20, 22, 34),
+                ["Section Background"] = FromRGB(16, 17, 28),
+                ["Section Top"] = FromRGB(23, 25, 38),
+                ["Element"] = FromRGB(28, 30, 45),
+                ["Outline"] = FromRGB(38, 41, 58),
+                ["Text"] = FromRGB(233, 236, 245),
+            },
+            ["hellolady09"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/783120/af467105962854ada8e20e5d76e5fdf3080c3a15.jpg",
+                -- цвета как в схеме Lavender
+                ["AccentGradient"] = FromRGB(216, 206, 255),
+                ["Accent"] = FromRGB(167, 139, 250),
+                ["Background 2"] = FromRGB(12, 10, 18),
+                ["Background"] = FromRGB(18, 15, 26),
+                ["Section Background 2"] = FromRGB(28, 24, 40),
+                ["Section Background"] = FromRGB(23, 20, 34),
+                ["Section Top"] = FromRGB(33, 28, 47),
+                ["Element"] = FromRGB(39, 34, 56),
+                ["Outline"] = FromRGB(53, 46, 74),
+                ["Text"] = FromRGB(240, 237, 250),
+            },
+            ["waiter"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/836c12da5ed7086e3aa23be74b8f7dfd021ee3cd.jpg",
+                -- цвета как в схеме Mono
+                ["AccentGradient"] = FromRGB(212, 212, 216),
+                ["Accent"] = FromRGB(161, 161, 170),
+                ["Background 2"] = FromRGB(9, 9, 11),
+                ["Background"] = FromRGB(15, 15, 17),
+                ["Section Background 2"] = FromRGB(24, 24, 27),
+                ["Section Background"] = FromRGB(19, 19, 22),
+                ["Section Top"] = FromRGB(28, 28, 31),
+                ["Element"] = FromRGB(33, 33, 37),
+                ["Outline"] = FromRGB(44, 44, 48),
+                ["Text"] = FromRGB(244, 244, 245),
+            },
+            ["Violet space!"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/814ae91d5b72ed0ab13abfd7bedc1d1eb759101a.jpg",
+                -- цвета как в схеме Amethyst
+                ["AccentGradient"] = FromRGB(216, 160, 255),
+                ["Accent"] = FromRGB(168, 85, 247),
+                ["Background 2"] = FromRGB(13, 8, 18),
+                ["Background"] = FromRGB(19, 12, 26),
+                ["Section Background 2"] = FromRGB(30, 20, 40),
+                ["Section Background"] = FromRGB(25, 16, 34),
+                ["Section Top"] = FromRGB(35, 23, 47),
+                ["Element"] = FromRGB(42, 28, 56),
+                ["Outline"] = FromRGB(56, 38, 74),
+                ["Text"] = FromRGB(240, 235, 248),
+            },
+            ["Cloudy Sky"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/963690/16e8267f1d5da51ed0eb24f46184f44fc4338541.jpg",
+                -- цвета как в схеме Steel
+                ["AccentGradient"] = FromRGB(148, 163, 184),
+                ["Accent"] = FromRGB(100, 116, 139),
+                ["Background 2"] = FromRGB(10, 12, 15),
+                ["Background"] = FromRGB(15, 18, 22),
+                ["Section Background 2"] = FromRGB(24, 28, 35),
+                ["Section Background"] = FromRGB(20, 24, 29),
+                ["Section Top"] = FromRGB(28, 33, 41),
+                ["Element"] = FromRGB(34, 40, 49),
+                ["Outline"] = FromRGB(46, 54, 66),
+                ["Text"] = FromRGB(241, 245, 249),
+            },
+            ["Maid"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1148510/c71963b9fba8b79bc480e363d16f9faac5f44445.jpg",
+                -- цвета как в схеме Grape
+                ["AccentGradient"] = FromRGB(196, 181, 253),
+                ["Accent"] = FromRGB(139, 92, 246),
+                ["Background 2"] = FromRGB(11, 7, 20),
+                ["Background"] = FromRGB(16, 11, 29),
+                ["Section Background 2"] = FromRGB(25, 18, 45),
+                ["Section Background"] = FromRGB(21, 15, 38),
+                ["Section Top"] = FromRGB(29, 21, 52),
+                ["Element"] = FromRGB(35, 25, 63),
+                ["Outline"] = FromRGB(48, 34, 84),
+                ["Text"] = FromRGB(238, 234, 250),
+            },
+            ["暗泽之上，荼蘼盛开"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/645690/06e52a6057125c91e4d88fd00e1f486bdee9a654.jpg",
+                -- цвета как в схеме Void
+                ["AccentGradient"] = FromRGB(160, 160, 160),
+                ["Accent"] = FromRGB(255, 255, 255),
+                ["Background 2"] = FromRGB(0, 0, 0),
+                ["Background"] = FromRGB(6, 6, 6),
+                ["Section Background 2"] = FromRGB(14, 14, 14),
+                ["Section Background"] = FromRGB(10, 10, 10),
+                ["Section Top"] = FromRGB(18, 18, 18),
+                ["Element"] = FromRGB(24, 24, 24),
+                ["Outline"] = FromRGB(40, 40, 40),
+                ["Text"] = FromRGB(250, 250, 250),
+            },
+            ["Kama"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/574310/3ef665fb33673b4dd67dbe6395f7841534cc6500.jpg",
+                -- цвета как в схеме Grape
+                ["AccentGradient"] = FromRGB(196, 181, 253),
+                ["Accent"] = FromRGB(139, 92, 246),
+                ["Background 2"] = FromRGB(11, 7, 20),
+                ["Background"] = FromRGB(16, 11, 29),
+                ["Section Background 2"] = FromRGB(25, 18, 45),
+                ["Section Background"] = FromRGB(21, 15, 38),
+                ["Section Top"] = FromRGB(29, 21, 52),
+                ["Element"] = FromRGB(35, 25, 63),
+                ["Outline"] = FromRGB(48, 34, 84),
+                ["Text"] = FromRGB(238, 234, 250),
+            },
+            ["Twilight Forest"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/38501ffcc231fb7a519c6d7a531cada4edcc42ed.jpg",
+                -- цвета как в схеме Nebula
+                ["AccentGradient"] = FromRGB(244, 114, 182),
+                ["Accent"] = FromRGB(129, 80, 240),
+                ["Background 2"] = FromRGB(9, 8, 20),
+                ["Background"] = FromRGB(14, 12, 29),
+                ["Section Background 2"] = FromRGB(22, 19, 45),
+                ["Section Background"] = FromRGB(18, 16, 38),
+                ["Section Top"] = FromRGB(26, 22, 52),
+                ["Element"] = FromRGB(31, 27, 63),
+                ["Outline"] = FromRGB(43, 37, 84),
+                ["Text"] = FromRGB(236, 234, 252),
+            },
+            ["Omensight's Voden"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/455820/035b78eff6f984ec077bf01c8a7bbc12629eed72.jpg",
+                -- цвета как в схеме Ember
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(249, 115, 22),
+                ["Background 2"] = FromRGB(14, 10, 8),
+                ["Background"] = FromRGB(20, 15, 12),
+                ["Section Background 2"] = FromRGB(30, 23, 18),
+                ["Section Background"] = FromRGB(25, 19, 15),
+                ["Section Top"] = FromRGB(36, 27, 21),
+                ["Element"] = FromRGB(43, 32, 25),
+                ["Outline"] = FromRGB(56, 42, 33),
+                ["Text"] = FromRGB(245, 240, 235),
+            },
+            ["xuemei background"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1138080/5c5fe7fb30ef98ebb3fe5a333f985056f668f5fd.jpg",
+                -- цвета как в схеме Arctic
+                ["AccentGradient"] = FromRGB(224, 242, 254),
+                ["Accent"] = FromRGB(125, 211, 252),
+                ["Background 2"] = FromRGB(10, 14, 18),
+                ["Background"] = FromRGB(15, 20, 26),
+                ["Section Background 2"] = FromRGB(24, 31, 40),
+                ["Section Background"] = FromRGB(20, 26, 34),
+                ["Section Top"] = FromRGB(28, 36, 47),
+                ["Element"] = FromRGB(34, 43, 56),
+                ["Outline"] = FromRGB(46, 58, 74),
+                ["Text"] = FromRGB(238, 246, 252),
+            },
+            ["Red Moon Rising"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/485630/100bfd0fb764b30751b39e2b7b1e0bc1aa5f8792.jpg",
+                -- цвета как в схеме Blood
+                ["AccentGradient"] = FromRGB(239, 68, 84),
+                ["Accent"] = FromRGB(185, 28, 40),
+                ["Background 2"] = FromRGB(12, 3, 4),
+                ["Background"] = FromRGB(18, 6, 7),
+                ["Section Background 2"] = FromRGB(28, 10, 12),
+                ["Section Background"] = FromRGB(24, 8, 10),
+                ["Section Top"] = FromRGB(33, 12, 14),
+                ["Element"] = FromRGB(40, 15, 18),
+                ["Outline"] = FromRGB(56, 21, 25),
+                ["Text"] = FromRGB(245, 225, 227),
+            },
+            ["The Dimension"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/454230/a4eb017fae148680b9e48a39ac857e34ddf0cc68.jpg",
+                -- цвета как в схеме Cyber
+                ["AccentGradient"] = FromRGB(34, 211, 238),
+                ["Accent"] = FromRGB(232, 62, 168),
+                ["Background 2"] = FromRGB(10, 7, 16),
+                ["Background"] = FromRGB(15, 11, 24),
+                ["Section Background 2"] = FromRGB(24, 17, 37),
+                ["Section Background"] = FromRGB(20, 14, 31),
+                ["Section Top"] = FromRGB(28, 20, 43),
+                ["Element"] = FromRGB(34, 24, 52),
+                ["Outline"] = FromRGB(46, 32, 69),
+                ["Text"] = FromRGB(240, 236, 250),
+            },
+            ["Space clouds"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/469890/efe44b17b3c844055387e904a558a1801b4288b9.jpg",
+                -- цвета как в схеме Nebula
+                ["AccentGradient"] = FromRGB(244, 114, 182),
+                ["Accent"] = FromRGB(129, 80, 240),
+                ["Background 2"] = FromRGB(9, 8, 20),
+                ["Background"] = FromRGB(14, 12, 29),
+                ["Section Background 2"] = FromRGB(22, 19, 45),
+                ["Section Background"] = FromRGB(18, 16, 38),
+                ["Section Top"] = FromRGB(26, 22, 52),
+                ["Element"] = FromRGB(31, 27, 63),
+                ["Outline"] = FromRGB(43, 37, 84),
+                ["Text"] = FromRGB(236, 234, 252),
+            },
+            ["Idol"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328530/71ed3e4f9b0bbf7a01fd1a9c864a2081a3ef0e5c.jpg",
+                -- цвета как в схеме Sunset
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(251, 113, 133),
+                ["Background 2"] = FromRGB(16, 9, 7),
+                ["Background"] = FromRGB(23, 14, 11),
+                ["Section Background 2"] = FromRGB(35, 22, 17),
+                ["Section Background"] = FromRGB(30, 18, 14),
+                ["Section Top"] = FromRGB(41, 25, 20),
+                ["Element"] = FromRGB(49, 30, 24),
+                ["Outline"] = FromRGB(66, 41, 32),
+                ["Text"] = FromRGB(250, 238, 232),
+            },
+            ["Shunsetsuhen"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1031480/2f34e01a7188eb567595e0f2938d84650db50904.jpg",
+                -- цвета как в схеме Lavender
+                ["AccentGradient"] = FromRGB(216, 206, 255),
+                ["Accent"] = FromRGB(167, 139, 250),
+                ["Background 2"] = FromRGB(12, 10, 18),
+                ["Background"] = FromRGB(18, 15, 26),
+                ["Section Background 2"] = FromRGB(28, 24, 40),
+                ["Section Background"] = FromRGB(23, 20, 34),
+                ["Section Top"] = FromRGB(33, 28, 47),
+                ["Element"] = FromRGB(39, 34, 56),
+                ["Outline"] = FromRGB(53, 46, 74),
+                ["Text"] = FromRGB(240, 237, 250),
+            },
+            ["Draetheus V"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/277430/8180d4ba76bb9eefccd9ccad5b4c4dd1228ba302.jpg",
+                -- цвета как в схеме Toxic
+                ["AccentGradient"] = FromRGB(217, 249, 157),
+                ["Accent"] = FromRGB(163, 230, 53),
+                ["Background 2"] = FromRGB(9, 13, 5),
+                ["Background"] = FromRGB(14, 19, 8),
+                ["Section Background 2"] = FromRGB(22, 30, 13),
+                ["Section Background"] = FromRGB(18, 25, 11),
+                ["Section Top"] = FromRGB(26, 35, 16),
+                ["Element"] = FromRGB(31, 42, 19),
+                ["Outline"] = FromRGB(42, 56, 26),
+                ["Text"] = FromRGB(238, 247, 228),
+            },
+            ["Rest my Hero"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1054050/e77a2dfc806e924ca9ac8adf5d45c497d6d19c92.jpg",
+                -- цвета как в схеме Gold
+                ["AccentGradient"] = FromRGB(253, 224, 71),
+                ["Accent"] = FromRGB(234, 179, 8),
+                ["Background 2"] = FromRGB(15, 12, 5),
+                ["Background"] = FromRGB(21, 17, 8),
+                ["Section Background 2"] = FromRGB(32, 26, 13),
+                ["Section Background"] = FromRGB(27, 22, 11),
+                ["Section Top"] = FromRGB(38, 31, 16),
+                ["Element"] = FromRGB(45, 37, 19),
+                ["Outline"] = FromRGB(61, 50, 26),
+                ["Text"] = FromRGB(250, 244, 228),
+            },
+            ["Shy"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1740000/b3bc5a3202bb4519e3fc7091c1cd6b46b52dec08.jpg",
+                -- цвета как в схеме Peach
+                ["AccentGradient"] = FromRGB(254, 202, 182),
+                ["Accent"] = FromRGB(251, 146, 120),
+                ["Background 2"] = FromRGB(17, 11, 9),
+                ["Background"] = FromRGB(24, 16, 13),
+                ["Section Background 2"] = FromRGB(37, 25, 20),
+                ["Section Background"] = FromRGB(31, 21, 17),
+                ["Section Top"] = FromRGB(43, 29, 24),
+                ["Element"] = FromRGB(51, 35, 29),
+                ["Outline"] = FromRGB(69, 47, 39),
+                ["Text"] = FromRGB(252, 240, 234),
+            },
+            ["Artistic Maiden"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/685680/1d56ee485ec1d347a6122353a76baec76d05bf4e.jpg",
+                -- цвета как в схеме Mint
+                ["AccentGradient"] = FromRGB(167, 243, 208),
+                ["Accent"] = FromRGB(52, 211, 153),
+                ["Background 2"] = FromRGB(7, 14, 12),
+                ["Background"] = FromRGB(11, 20, 17),
+                ["Section Background 2"] = FromRGB(18, 31, 27),
+                ["Section Background"] = FromRGB(15, 26, 22),
+                ["Section Top"] = FromRGB(21, 36, 31),
+                ["Element"] = FromRGB(26, 44, 38),
+                ["Outline"] = FromRGB(35, 58, 50),
+                ["Text"] = FromRGB(232, 250, 243),
+            },
+            ["Stellar"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/374050/176e2db29a385b70d31dddca063556ef1111ec02.jpg",
+                -- цвета как в схеме Midnight
+                ["AccentGradient"] = FromRGB(129, 140, 248),
+                ["Accent"] = FromRGB(99, 102, 241),
+                ["Background 2"] = FromRGB(7, 8, 14),
+                ["Background"] = FromRGB(12, 13, 22),
+                ["Section Background 2"] = FromRGB(20, 22, 34),
+                ["Section Background"] = FromRGB(16, 17, 28),
+                ["Section Top"] = FromRGB(23, 25, 38),
+                ["Element"] = FromRGB(28, 30, 45),
+                ["Outline"] = FromRGB(38, 41, 58),
+                ["Text"] = FromRGB(233, 236, 245),
+            },
+            ["Green space!"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/683830/7a59920d91b49e211ecdcb7f0f7f655af3925298.jpg",
+                -- цвета как в схеме Emerald
+                ["AccentGradient"] = FromRGB(110, 231, 183),
+                ["Accent"] = FromRGB(16, 185, 129),
+                ["Background 2"] = FromRGB(6, 14, 11),
+                ["Background"] = FromRGB(10, 20, 16),
+                ["Section Background 2"] = FromRGB(16, 31, 25),
+                ["Section Background"] = FromRGB(13, 26, 21),
+                ["Section Top"] = FromRGB(19, 36, 29),
+                ["Element"] = FromRGB(23, 44, 35),
+                ["Outline"] = FromRGB(31, 58, 47),
+                ["Text"] = FromRGB(230, 247, 240),
+            },
+            ["Paragon"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1328670/c63422cc646706b8cc99bca0a626caaf0a190633.jpg",
+                -- цвета как в схеме Gold
+                ["AccentGradient"] = FromRGB(253, 224, 71),
+                ["Accent"] = FromRGB(234, 179, 8),
+                ["Background 2"] = FromRGB(15, 12, 5),
+                ["Background"] = FromRGB(21, 17, 8),
+                ["Section Background 2"] = FromRGB(32, 26, 13),
+                ["Section Background"] = FromRGB(27, 22, 11),
+                ["Section Top"] = FromRGB(38, 31, 16),
+                ["Element"] = FromRGB(45, 37, 19),
+                ["Outline"] = FromRGB(61, 50, 26),
+                ["Text"] = FromRGB(250, 244, 228),
+            },
+            ["Gazing Sun"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/582270/3ef3f78606fc5ce8d668f6a1ac0e5e13e1d24727.jpg",
+                -- цвета как в схеме Sunset
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(251, 113, 133),
+                ["Background 2"] = FromRGB(16, 9, 7),
+                ["Background"] = FromRGB(23, 14, 11),
+                ["Section Background 2"] = FromRGB(35, 22, 17),
+                ["Section Background"] = FromRGB(30, 18, 14),
+                ["Section Top"] = FromRGB(41, 25, 20),
+                ["Element"] = FromRGB(49, 30, 24),
+                ["Outline"] = FromRGB(66, 41, 32),
+                ["Text"] = FromRGB(250, 238, 232),
+            },
+            ["Eden"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/315810/183c2345205822bbbd38e7cc464f9927339cf889.jpg",
+                -- цвета как в схеме Mint
+                ["AccentGradient"] = FromRGB(167, 243, 208),
+                ["Accent"] = FromRGB(52, 211, 153),
+                ["Background 2"] = FromRGB(7, 14, 12),
+                ["Background"] = FromRGB(11, 20, 17),
+                ["Section Background 2"] = FromRGB(18, 31, 27),
+                ["Section Background"] = FromRGB(15, 26, 22),
+                ["Section Top"] = FromRGB(21, 36, 31),
+                ["Element"] = FromRGB(26, 44, 38),
+                ["Outline"] = FromRGB(35, 58, 50),
+                ["Text"] = FromRGB(232, 250, 243),
+            },
+            ["Vanilla, Chocolat"]   = {
+                Url = "https://c4.wallpaperflare.com/wallpaper/851/80/843/vanilla-neko-para-neko-para-anime-anime-girls-wallpaper-preview.jpg",
+                -- цвета как в схеме Coffee
+                ["AccentGradient"] = FromRGB(231, 196, 155),
+                ["Accent"] = FromRGB(193, 138, 89),
+                ["Background 2"] = FromRGB(14, 11, 8),
+                ["Background"] = FromRGB(20, 16, 12),
+                ["Section Background 2"] = FromRGB(31, 25, 19),
+                ["Section Background"] = FromRGB(26, 21, 16),
+                ["Section Top"] = FromRGB(36, 29, 22),
+                ["Element"] = FromRGB(44, 35, 27),
+                ["Outline"] = FromRGB(58, 47, 36),
+                ["Text"] = FromRGB(245, 238, 229),
+            },
+            ["The Coffin of andy and Leyley"]      = {
+                Url = "https://wallpaperaccess.com/full/25774870.jpg",
+                -- цвета как в схеме Blood
+                ["AccentGradient"] = FromRGB(239, 68, 84),
+                ["Accent"] = FromRGB(185, 28, 40),
+                ["Background 2"] = FromRGB(12, 3, 4),
+                ["Background"] = FromRGB(18, 6, 7),
+                ["Section Background 2"] = FromRGB(28, 10, 12),
+                ["Section Background"] = FromRGB(24, 8, 10),
+                ["Section Top"] = FromRGB(33, 12, 14),
+                ["Element"] = FromRGB(40, 15, 18),
+                ["Outline"] = FromRGB(56, 21, 25),
+                ["Text"] = FromRGB(245, 225, 227),
+            },
+            ["Space 1"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/251410/a6317be5d9441ed221855af911e0e6cadea274c3.jpg",
+                -- цвета как в схеме Void
+                ["AccentGradient"] = FromRGB(160, 160, 160),
+                ["Accent"] = FromRGB(255, 255, 255),
+                ["Background 2"] = FromRGB(0, 0, 0),
+                ["Background"] = FromRGB(6, 6, 6),
+                ["Section Background 2"] = FromRGB(14, 14, 14),
+                ["Section Background"] = FromRGB(10, 10, 10),
+                ["Section Top"] = FromRGB(18, 18, 18),
+                ["Element"] = FromRGB(24, 24, 24),
+                ["Outline"] = FromRGB(40, 40, 40),
+                ["Text"] = FromRGB(250, 250, 250),
+            },
+            ["Forest Sunrise"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/359940/3667ec44115994012f6bc9b9811cf104f639c7a0.jpg",
+                -- цвета как в схеме Ember
+                ["AccentGradient"] = FromRGB(253, 186, 116),
+                ["Accent"] = FromRGB(249, 115, 22),
+                ["Background 2"] = FromRGB(14, 10, 8),
+                ["Background"] = FromRGB(20, 15, 12),
+                ["Section Background 2"] = FromRGB(30, 23, 18),
+                ["Section Background"] = FromRGB(25, 19, 15),
+                ["Section Top"] = FromRGB(36, 27, 21),
+                ["Element"] = FromRGB(43, 32, 25),
+                ["Outline"] = FromRGB(56, 42, 33),
+                ["Text"] = FromRGB(245, 240, 235),
+            },
+            ["Patricia"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/1010600/3d8713ffcda749bd51aad31695cadb195e13fdc8.jpg",
+                -- цвета как в схеме Amethyst
+                ["AccentGradient"] = FromRGB(216, 160, 255),
+                ["Accent"] = FromRGB(168, 85, 247),
+                ["Background 2"] = FromRGB(13, 8, 18),
+                ["Background"] = FromRGB(19, 12, 26),
+                ["Section Background 2"] = FromRGB(30, 20, 40),
+                ["Section Background"] = FromRGB(25, 16, 34),
+                ["Section Top"] = FromRGB(35, 23, 47),
+                ["Element"] = FromRGB(42, 28, 56),
+                ["Outline"] = FromRGB(56, 38, 74),
+                ["Text"] = FromRGB(240, 235, 248),
+            },
+            ["Forest"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/960990/02fff5d870d64d22355ce8c82dc93ec3d9dd476c.jpg",
+                -- цвета как в схеме Emerald
+                ["AccentGradient"] = FromRGB(110, 231, 183),
+                ["Accent"] = FromRGB(16, 185, 129),
+                ["Background 2"] = FromRGB(6, 14, 11),
+                ["Background"] = FromRGB(10, 20, 16),
+                ["Section Background 2"] = FromRGB(16, 31, 25),
+                ["Section Background"] = FromRGB(13, 26, 21),
+                ["Section Top"] = FromRGB(19, 36, 29),
+                ["Element"] = FromRGB(23, 44, 35),
+                ["Outline"] = FromRGB(31, 58, 47),
+                ["Text"] = FromRGB(230, 247, 240),
+            },
+            ["Distant Galaxy"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/372480/17468a65ef0c259e2f74bd713008d7b9725843f2.jpg",
+                -- цвета как в схеме Nebula
+                ["AccentGradient"] = FromRGB(244, 114, 182),
+                ["Accent"] = FromRGB(129, 80, 240),
+                ["Background 2"] = FromRGB(9, 8, 20),
+                ["Background"] = FromRGB(14, 12, 29),
+                ["Section Background 2"] = FromRGB(22, 19, 45),
+                ["Section Background"] = FromRGB(18, 16, 38),
+                ["Section Top"] = FromRGB(26, 22, 52),
+                ["Element"] = FromRGB(31, 27, 63),
+                ["Outline"] = FromRGB(43, 37, 84),
+                ["Text"] = FromRGB(236, 234, 252),
+            },
+            ["NGC 1275"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/377570/9bc4053156b36ed26b9399e0c916dc2e58d70a76.jpeg",
+                -- цвета как в схеме Crimson
+                ["AccentGradient"] = FromRGB(248, 113, 113),
+                ["Accent"] = FromRGB(220, 38, 38),
+                ["Background 2"] = FromRGB(16, 7, 7),
+                ["Background"] = FromRGB(23, 11, 11),
+                ["Section Background 2"] = FromRGB(35, 17, 17),
+                ["Section Background"] = FromRGB(30, 14, 14),
+                ["Section Top"] = FromRGB(41, 20, 20),
+                ["Element"] = FromRGB(49, 24, 24),
+                ["Outline"] = FromRGB(66, 33, 33),
+                ["Text"] = FromRGB(247, 233, 233),
+            },
+            ["Singing is the best"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/943980/c72bade163febce3264916971f153e9b13741742.jpg",
+                -- цвета как в схеме Aqua
+                ["AccentGradient"] = FromRGB(103, 232, 249),
+                ["Accent"] = FromRGB(6, 182, 212),
+                ["Background 2"] = FromRGB(5, 13, 16),
+                ["Background"] = FromRGB(9, 19, 23),
+                ["Section Background 2"] = FromRGB(15, 30, 36),
+                ["Section Background"] = FromRGB(12, 25, 30),
+                ["Section Top"] = FromRGB(17, 35, 42),
+                ["Element"] = FromRGB(21, 43, 51),
+                ["Outline"] = FromRGB(29, 57, 68),
+                ["Text"] = FromRGB(228, 246, 250),
+            },
+            ["homeparty"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/820770/a674a281510f6be4ab9765537a05f74c8cf55250.jpg",
+                -- цвета как в схеме Peach
+                ["AccentGradient"] = FromRGB(254, 202, 182),
+                ["Accent"] = FromRGB(251, 146, 120),
+                ["Background 2"] = FromRGB(17, 11, 9),
+                ["Background"] = FromRGB(24, 16, 13),
+                ["Section Background 2"] = FromRGB(37, 25, 20),
+                ["Section Background"] = FromRGB(31, 21, 17),
+                ["Section Top"] = FromRGB(43, 29, 24),
+                ["Element"] = FromRGB(51, 35, 29),
+                ["Outline"] = FromRGB(69, 47, 39),
+                ["Text"] = FromRGB(252, 240, 234),
+            },
+            ["Twin Moons"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/313630/56c44cbe838d1c7ffc6033cbf05aadc1afb82705.jpg",
+                -- цвета как в схеме Midnight
+                ["AccentGradient"] = FromRGB(129, 140, 248),
+                ["Accent"] = FromRGB(99, 102, 241),
+                ["Background 2"] = FromRGB(7, 8, 14),
+                ["Background"] = FromRGB(12, 13, 22),
+                ["Section Background 2"] = FromRGB(20, 22, 34),
+                ["Section Background"] = FromRGB(16, 17, 28),
+                ["Section Top"] = FromRGB(23, 25, 38),
+                ["Element"] = FromRGB(28, 30, 45),
+                ["Outline"] = FromRGB(38, 41, 58),
+                ["Text"] = FromRGB(233, 236, 245),
+            },
+            ["Nyan Space"]     = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/415420/65ac4e5dda94a9c69b262bd17444d6108a4eadce.jpg",
+                -- цвета как в схеме Cyber
+                ["AccentGradient"] = FromRGB(34, 211, 238),
+                ["Accent"] = FromRGB(232, 62, 168),
+                ["Background 2"] = FromRGB(10, 7, 16),
+                ["Background"] = FromRGB(15, 11, 24),
+                ["Section Background 2"] = FromRGB(24, 17, 37),
+                ["Section Background"] = FromRGB(20, 14, 31),
+                ["Section Top"] = FromRGB(28, 20, 43),
+                ["Element"] = FromRGB(34, 24, 52),
+                ["Outline"] = FromRGB(46, 32, 69),
+                ["Text"] = FromRGB(240, 236, 250),
+            },
+            ["Spirit Dance"]    = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/785840/24fe2ce3389df1dd18919a9628a7f52ff08abc46.jpg",
+                -- цвета как в схеме Aqua
+                ["AccentGradient"] = FromRGB(103, 232, 249),
+                ["Accent"] = FromRGB(6, 182, 212),
+                ["Background 2"] = FromRGB(5, 13, 16),
+                ["Background"] = FromRGB(9, 19, 23),
+                ["Section Background 2"] = FromRGB(15, 30, 36),
+                ["Section Background"] = FromRGB(12, 25, 30),
+                ["Section Top"] = FromRGB(17, 35, 42),
+                ["Element"] = FromRGB(21, 43, 51),
+                ["Outline"] = FromRGB(29, 57, 68),
+                ["Text"] = FromRGB(228, 246, 250),
+            },
+            ["Sakura Magical Beach"] = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/581520/667f4d1663a55b5f18073e6e8065603e416e8dc4.jpg",
+                -- цвета как в схеме Sakura
+                ["AccentGradient"] = FromRGB(252, 190, 222),
+                ["Accent"] = FromRGB(236, 110, 173),
+                ["Background 2"] = FromRGB(18, 12, 16),
+                ["Background"] = FromRGB(25, 17, 22),
+                ["Section Background 2"] = FromRGB(38, 26, 33),
+                ["Section Background"] = FromRGB(32, 22, 28),
+                ["Section Top"] = FromRGB(44, 30, 39),
+                ["Element"] = FromRGB(53, 36, 46),
+                ["Outline"] = FromRGB(70, 48, 61),
+                ["Text"] = FromRGB(250, 238, 245),
+            },
+            ["Aisia Mayfield"]   = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/487430/24563675b825e23ca4ca05dd2e648d83ea06d9ed.jpg",
+                -- цвета как в схеме Lavender
+                ["AccentGradient"] = FromRGB(216, 206, 255),
+                ["Accent"] = FromRGB(167, 139, 250),
+                ["Background 2"] = FromRGB(12, 10, 18),
+                ["Background"] = FromRGB(18, 15, 26),
+                ["Section Background 2"] = FromRGB(28, 24, 40),
+                ["Section Background"] = FromRGB(23, 20, 34),
+                ["Section Top"] = FromRGB(33, 28, 47),
+                ["Element"] = FromRGB(39, 34, 56),
+                ["Outline"] = FromRGB(53, 46, 74),
+                ["Text"] = FromRGB(240, 237, 250),
+            },
+            ["USSR"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/244410/630436567ca4f651f18b597c752247e2cca6ce74.jpg",
+                -- цвета как в схеме Crimson
+                ["AccentGradient"] = FromRGB(248, 113, 113),
+                ["Accent"] = FromRGB(220, 38, 38),
+                ["Background 2"] = FromRGB(16, 7, 7),
+                ["Background"] = FromRGB(23, 11, 11),
+                ["Section Background 2"] = FromRGB(35, 17, 17),
+                ["Section Background"] = FromRGB(30, 14, 14),
+                ["Section Top"] = FromRGB(41, 20, 20),
+                ["Element"] = FromRGB(49, 24, 24),
+                ["Outline"] = FromRGB(66, 33, 33),
+                ["Text"] = FromRGB(247, 233, 233),
+            },
+            ["Frozen Skies"]      = {
+                Url = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/items/389650/65bae7f0e62cd8c96d83819e1bd67c507399a495.jpg",
+                -- цвета как в схеме Arctic
+                ["AccentGradient"] = FromRGB(224, 242, 254),
+                ["Accent"] = FromRGB(125, 211, 252),
+                ["Background 2"] = FromRGB(10, 14, 18),
+                ["Background"] = FromRGB(15, 20, 26),
+                ["Section Background 2"] = FromRGB(24, 31, 40),
+                ["Section Background"] = FromRGB(20, 26, 34),
+                ["Section Top"] = FromRGB(28, 36, 47),
+                ["Element"] = FromRGB(34, 43, 56),
+                ["Outline"] = FromRGB(46, 58, 74),
+                ["Text"] = FromRGB(238, 246, 252),
+            },
         }
 
         local BackgroundOrder = {
@@ -9152,6 +11012,60 @@ end)
 	"Frozen Skies",
 }
 
+        local function ApplyPresetColors(Spec)
+            if type(Spec) ~= "table" then
+                return
+            end
+
+            -- 1) готовая схема целиком
+            if Spec.Scheme then
+                Library:SetThemePreset(Spec.Scheme)
+            end
+
+            -- 2) быстрый вариант: один цвет интерфейса, остальные фоны считаются из него
+            if Spec.Interface and InterfaceColorpicker then
+                InterfaceColorpicker:Set(Spec.Interface)
+            end
+
+            -- 3) точные цвета по ключам (перебивают пункты 1 и 2)
+            for Key, Color in Spec do
+                if Key ~= "Accent" and Key ~= "AccentGradient"
+                    and typeof(Color) == "Color3" and Library.Theme[Key] ~= nil then
+                    Library.Theme[Key] = Color
+                    Library:ChangeTheme(Key, Color)
+                end
+            end
+
+            -- 4) градиент через пикеры, чтобы они показывали актуальные цвета
+            if AccentColorpicker then
+                AccentColorpicker:Set(Spec.Accent or Library.Theme.Accent)
+            end
+            if AccentGradientColorpicker then
+                AccentGradientColorpicker:Set(Spec.AccentGradient or Library.Theme.AccentGradient)
+            end
+        end
+
+        -- пресеты, которых нет в BackgroundOrder, добавляем в конец автоматически
+        do
+            local InOrder = { }
+            for _, Name in BackgroundOrder do
+                InOrder[Name] = true
+            end
+
+            local Missing = { }
+            for Name in ThemePresets do
+                if not InOrder[Name] then
+                    TableInsert(Missing, Name)
+                end
+            end
+
+            table.sort(Missing)
+
+            for _, Name in Missing do
+                TableInsert(BackgroundOrder, Name)
+            end
+        end
+
         local DarknessStrength = 0.35
 
         local function HashString(Str)
@@ -9173,7 +11087,7 @@ end)
             PresetsSection:Divider()
 
             PresetsSection:Dropdown({
-                Name = "Theme Preset",
+                Name = "Color Scheme",
                 Tooltip = "Changes the whole interface color scheme in one click",
                 Flag = "ThemePreset",
                 Items = ThemeOrder,
@@ -9196,13 +11110,14 @@ end)
             PresetsSection:Divider()
 
             PresetsSection:Dropdown({
-                Name = "Background Presets",
-                Tooltip = "Ready background images. None returns the default background",
+                Name = "Theme Preset",
+                Tooltip = "Changes the background image and the interface colors. None returns the default background",
                 Flag = "BackgroundPreset",
                 Items = BackgroundOrder,
                 Default = "None",
                 Callback = function(Value)
-                    local Url = BackgroundPresets[Value]
+                    local Spec = ThemePresets[Value]
+                    local Url = Spec and Spec.Url
 
                     if not ImageUrlInput or not UseImage then
                         return
@@ -9218,6 +11133,11 @@ end)
 
                     if ApplyBackgroundFunc then
                         ApplyBackgroundFunc()
+                    end
+
+                    -- при загрузке конфига цвета берутся из сохранённых флагов, не трогаем
+                    if not Library.LoadingConfig then
+                        ApplyPresetColors(Spec)
                     end
                 end
             })
@@ -9399,8 +11319,133 @@ end)
             })
         end
 
-        -- ==================== SIDE 1 : UI+ ====================
         local ExtraSection = Page:Section({Name = "Extra", Side = 1, icon = "https://i.postimg.cc/763r3Gbj/Bez-imeni-1.png"}) do
+
+            ExtraSection:Label("Menu key")
+
+            local MenuKeyName = "Z"
+            local MenuKeyListenToken = 0
+            local MenuKeyListening = false
+            local MenuKeyPlaceholder = "Click here, then press a key"
+
+            local function KeyCodeFromName(Name)
+                if type(Name) ~= "string" or Name == "" then
+                    return nil
+                end
+
+                local Ok, Key = pcall(function()
+                    return Enum.KeyCode[Name]
+                end)
+
+                if Ok and Key and Key ~= Enum.KeyCode.Unknown then
+                    return Key
+                end
+
+                return nil
+            end
+
+            local MenuKeyBox
+            MenuKeyBox = ExtraSection:Textbox({
+                Flag = "MenuKey",
+                Default = "Z",
+                Finished = true,
+                Placeholder = MenuKeyPlaceholder,
+                Tooltip = "Click the field, press a key - it will show / hide the menu",
+                Callback = function(Value)
+                    -- сюда же приходит значение из конфига; мусор и пустая строка игнорируются
+                    local Key = KeyCodeFromName(Value)
+
+                    if Key then
+                        MenuKeyName = Key.Name
+                        Library.MenuKeybind = tostring(Key)
+                    end
+                end
+            })
+
+            local MenuKeyInput = MenuKeyBox.Input.Instance
+
+            Library:Connect(MenuKeyInput.Focused, function()
+                MenuKeyListening = true
+                MenuKeyListenToken += 1
+                Library.MenuKeyListening = true
+
+                MenuKeyInput.Text = ""
+                MenuKeyInput.PlaceholderText = "Press a key..."
+            end)
+
+            Library:Connect(MenuKeyInput.FocusLost, function()
+                MenuKeyListening = false
+                MenuKeyInput.PlaceholderText = MenuKeyPlaceholder
+
+                local Token = MenuKeyListenToken
+
+                -- возвращаем в поле актуальное имя клавиши (после Enter/Escape или нажатия бинда)
+                task.delay(0.1, function()
+                    MenuKeyBox:Set(MenuKeyName)
+                end)
+
+                -- флаг держим чуть дольше, чтобы само нажатие бинда не скрыло меню
+                task.delay(0.3, function()
+                    if Token == MenuKeyListenToken then
+                        Library.MenuKeyListening = false
+                    end
+                end)
+            end)
+
+            local DigitNames = {
+                ["0"] = "Zero", ["1"] = "One", ["2"] = "Two", ["3"] = "Three", ["4"] = "Four",
+                ["5"] = "Five", ["6"] = "Six", ["7"] = "Seven", ["8"] = "Eight", ["9"] = "Nine"
+            }
+
+            -- принять клавишу: Code - Enum.KeyCode, Escape / Enter отменяют выбор
+            local function CommitMenuKey(Code)
+                if not MenuKeyListening then
+                    return
+                end
+
+                MenuKeyListening = false
+                Window.LastToggle = tick()
+
+                if Code ~= Enum.KeyCode.Escape and Code ~= Enum.KeyCode.Return then
+                    MenuKeyName = Code.Name
+                    Library.MenuKeybind = tostring(Code)
+                end
+
+                MenuKeyInput:ReleaseFocus()
+            end
+
+            -- способ 1: само нажатие клавиши
+            Library:Connect(UserInputService.InputBegan, function(Input)
+                if not MenuKeyListening then
+                    return
+                end
+
+                if Input.UserInputType ~= Enum.UserInputType.Keyboard then
+                    return
+                end
+
+                if Input.KeyCode == Enum.KeyCode.Unknown then
+                    return
+                end
+
+                CommitMenuKey(Input.KeyCode)
+            end)
+
+            -- способ 2 (запасной): TextBox сам напечатал символ - берём клавишу из него
+            Library:Connect(MenuKeyInput:GetPropertyChangedSignal("Text"), function()
+                if not MenuKeyListening or MenuKeyInput.Text == "" then
+                    return
+                end
+
+                local Char = string.upper(string.sub(MenuKeyInput.Text, 1, 1))
+                local Code = KeyCodeFromName(DigitNames[Char] or Char)
+
+                if Code then
+                    CommitMenuKey(Code)
+                else
+                    MenuKeyInput.Text = ""
+                end
+            end)
 
             ExtraSection:Slider({
                 Name = "UI Scale",
@@ -9427,9 +11472,84 @@ end)
                     if Library.WindowShadow then
                         Library.WindowShadow.Instance.Visible = Value
                     end
+
+                    if Library.MiniBarShadow then
+                        Library.MiniBarShadow.Instance.Visible = Value
+                    end
                 end
             })
 
+        end
+
+        local TransparencySection = Page:Section({Name = "Transparency", Side = 2, icon = "https://i.postimg.cc/763r3Gbj/Bez-imeni-1.png"}) do
+
+            TransparencySection:Slider({
+                Name = "Panels",
+                Tooltip = "Main panel and tab list",
+                Flag = "PanelTransparency",
+                Min = 0,
+                Max = 100,
+                Default = 82,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    for _, Name in {"Content", "LeftTabs"} do
+                        local Panel = Window.Items and Window.Items[Name]
+                        if Panel then
+                            Panel.Instance.BackgroundTransparency = Value / 100
+                        end
+                    end
+                end
+            })
+
+            TransparencySection:Slider({
+                Name = "Cards",
+                Tooltip = "Settings cards inside tabs",
+                Flag = "CardTransparency",
+                Min = 0,
+                Max = 90,
+                Default = 0,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    Library:SetElementAlpha("Section Background", Value / 100)
+                end
+            })
+
+            TransparencySection:Slider({
+                Name = "Elements",
+                Tooltip = "Checkboxes, dropdowns, sliders and buttons",
+                Flag = "ElementTransparency",
+                Min = 0,
+                Max = 90,
+                Default = 0,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    Library:SetElementAlpha("Element", Value / 100)
+                end
+            })
+
+            TransparencySection:Slider({
+                Name = "Image Darkness",
+                Tooltip = "How much the custom background image is darkened",
+                Flag = "BackgroundDarkness",
+                Min = 0,
+                Max = 100,
+                Default = 35,
+                Decimals = 1,
+                Suffix = "%",
+                Callback = function(Value)
+                    DarknessStrength = Value / 100
+
+                    local Holder = Window.Items and Window.Items["BackgroundHolder"]
+                    local Bg = Holder and Holder.Instance:FindFirstChild("CustomBackground")
+                    if Bg then
+                        local Grey = 255 * (1 - DarknessStrength)
+                        Bg.ImageColor3 = FromRGB(Grey, Grey, Grey)
+                    end
+                end
+            })
         end
 
         return Page
@@ -9602,7 +11722,7 @@ InfoSection:Image({
 
 InfoSection:Paragraph({
     Name = "Meowl Sploit",
-    Text = "You can change the key combination used to open the menu in the Settings tab. On mobile, simply use the floating button instead."
+    Text = "You can change the key combination used to open the menu in the UI tab. On mobile, simply use the floating button instead."
 })
 
 InfoSection:Divider()
