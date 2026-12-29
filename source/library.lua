@@ -1,4 +1,4 @@
-local Library do ----134
+local Library do ----135
     local Workspace = game:GetService("Workspace")
     local UserInputService = game:GetService("UserInputService")
     local Players = game:GetService("Players")
@@ -8685,7 +8685,22 @@ end
                 RenderQueued = false
 
                 local Plot = Items["Plot"].Instance
-                local W, H = Plot.AbsoluteSize.X, Plot.AbsoluteSize.Y
+                -- AbsoluteSize is already multiplied by UIScale, but child offsets get scaled again, so divide it out
+                local Scale = 1
+                local Node = Plot
+
+                while Node do
+                    local UIScale = Node:FindFirstChildOfClass("UIScale")
+
+                    if UIScale then
+                        Scale *= UIScale.Scale
+                    end
+
+                    Node = Node.Parent
+                end
+
+                Scale = math.max(Scale, 0.01)
+                local W, H = Plot.AbsoluteSize.X / Scale, Plot.AbsoluteSize.Y / Scale
 
                 if W < 20 or H < 20 then
                     return
