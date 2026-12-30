@@ -1028,6 +1028,27 @@ end
             end
 
             Library.FitWindow = Fit
+
+            Library.GetWindowSize = function()
+                return { W = math.floor(Gui.Size.X.Offset), H = math.floor(Gui.Size.Y.Offset) }
+            end
+
+            Library.SetWindowSize = function(Size)
+                if type(Size) ~= "table" or type(Size.W) ~= "number" or type(Size.H) ~= "number" then
+                    return
+                end
+
+                Gui.Size = UDim2FromOffset(Size.W, Size.H)
+                Fit(Library.TargetScale)
+            end
+
+            -- test: _G.WindowSizeTest(800, 560) resizes the window, _G.WindowSizeTest() shows the size
+            _G.WindowSizeTest = function(W, H)
+                if W and H then Library.SetWindowSize({ W = W, H = H }) end
+                local Size = Library.GetWindowSize()
+                Library:Notification({ Title = "Window Size", Description = Size.W .. " x " .. Size.H, Duration = 4 })
+                return Size.W, Size.H
+            end
             Library:Connect(Camera:GetPropertyChangedSignal("ViewportSize"), function()
                 Fit()
             end)
@@ -1555,6 +1576,10 @@ end
             end
         end)
 
+        if Library.GetWindowSize then
+            Config.WindowSize = Library.GetWindowSize()
+        end
+
         return HttpService:JSONEncode(Config)
     end
 
@@ -1586,6 +1611,11 @@ end
             else
                 SetFunction(Value)
             end
+        end
+
+        -- applied after the flags so the restored UI scale is used for the screen limits
+        if Library.SetWindowSize then
+            Library.SetWindowSize(Decoded.WindowSize)
         end
 
         -- hooks run after all flags are restored
