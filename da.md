@@ -306,6 +306,25 @@ Logo:Set("7539983773")
 
 ---
 
+### Card
+
+A framed block with a title, text lines and an image. Every section element can be created inside it.
+
+```lua
+local Card = Section:Card({ Name = "Huge Cat", Image = "7539983773", Lines = {"Price 5m"} })
+
+Card:SetTitle("New title")
+Card:SetLine(2, "Profit +5m", Color3.fromRGB(80, 200, 120))
+Card:SetColor(Color3.fromRGB(80, 200, 120))
+Card:SetOrder(101)
+Card:Buttons({ {Name = "Teleport", Callback = function() end}, {Name = "Hide", Callback = function() end} })
+Card:Slider({ Name = "Amount", Min = 1, Max = 10, Default = 1 })
+Card:Toggle({ Name = "Watch" })
+Card:Destroy()
+```
+
+---
+
 ## Notifications
 
 ```lua
