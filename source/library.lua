@@ -8008,6 +8008,235 @@ end
             return Divider
         end
 
+        -- Card: a framed block inside a section. Every section element (Button, Toggle, Slider, Dropdown, Label...)
+        -- can be created on the card itself: Card:Slider({...})
+        Library.Sections.Card = function(self, Data)
+            Data = Data or { }
+
+            local Card = {
+                Window = self.Window,
+                Page = self.Page,
+                Section = self,
+
+                Name = Data.Name or Data.name or "Card",
+                Items = { },
+                Elements = { },
+                Lines = { },
+                IsSettings = false
+            }
+
+            local Items = Card.Items
+
+            local function Text(Parent, Value, Font, Order)
+                local Label = Instances:Create("TextLabel", {
+                    Parent = Parent,
+                    Name = "\0",
+                    FontFace = Font,
+                    Text = Value,
+                    TextColor3 = FromRGB(240, 240, 240),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextWrapped = true,
+                    Size = UDim2New(1, 0, 0, 14),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    LayoutOrder = Order,
+                    ZIndex = 2,
+                    TextSize = Library.TextSize.Normal
+                })  Label:AddToTheme({TextColor3 = "Text"})
+                return Label
+            end
+
+            local function List(Parent, Padding)
+                Instances:Create("UIListLayout", {
+                    Parent = Parent,
+                    Name = "\0",
+                    Padding = UDimNew(0, Padding),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+            end
+
+            local function Box(Parent, Order)
+                return Instances:Create("Frame", {
+                    Parent = Parent,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Size = UDim2New(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    LayoutOrder = Order
+                })
+            end
+
+            Items["Card"] = Instances:Create("Frame", {
+                Parent = self.Items["Content"].Instance,
+                Name = "\0",
+                BorderSizePixel = 0,
+                Size = UDim2New(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                LayoutOrder = Data.Order or 0,
+                ZIndex = 2,
+                BackgroundColor3 = FromRGB(27, 26, 29)
+            })  Items["Card"]:AddToTheme({BackgroundColor3 = "Element"})
+
+            Instances:Create("UICorner", { Parent = Items["Card"].Instance, Name = "\0", CornerRadius = UDimNew(0, 10) })
+
+            Items["Stroke"] = Instances:Create("UIStroke", {
+                Parent = Items["Card"].Instance,
+                Name = "\0",
+                Thickness = 1,
+                Color = Library.Theme.Outline,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            })  Items["Stroke"]:AddToTheme({Color = "Outline"})
+
+            Instances:Create("UIPadding", {
+                Parent = Items["Card"].Instance,
+                Name = "\0",
+                PaddingTop = UDimNew(0, 10),
+                PaddingBottom = UDimNew(0, 10),
+                PaddingLeft = UDimNew(0, 10),
+                PaddingRight = UDimNew(0, 10)
+            })
+            List(Items["Card"].Instance, 8)
+
+            Items["Header"] = Box(Items["Card"].Instance, 1)
+
+            Items["Image"] = Instances:Create("ImageLabel", {
+                Parent = Items["Header"].Instance,
+                Name = "\0",
+                BackgroundTransparency = 1,
+                Size = UDim2New(0, 52, 0, 52),
+                ScaleType = Enum.ScaleType.Fit,
+                Visible = false,
+                ZIndex = 2
+            })
+
+            Items["Info"] = Box(Items["Header"].Instance, 2)
+            List(Items["Info"].Instance, 3)
+            Items["Title"] = Text(Items["Info"].Instance, Card.Name, Library.FontBold or Library.Font, 0)
+
+            Items["Content"] = Box(Items["Card"].Instance, 2)
+            List(Items["Content"].Instance, 8)
+
+            function Card:SetTitle(Value)
+                Items["Title"].Instance.Text = tostring(Value)
+            end
+
+            -- line Index below the title, created on first use
+            function Card:SetLine(Index, Value, Color)
+                local Line = Card.Lines[Index]
+                if not Line then
+                    Line = Text(Items["Info"].Instance, "", Library.FontRegular or Library.Font, Index)
+                    Card.Lines[Index] = Line
+                end
+                Line.Instance.Text = tostring(Value)
+                if Color and Line.Color ~= Color then
+                    Line.Color = Color
+                    Line:ChangeItemTheme({TextColor3 = function() return Color end})
+                end
+            end
+
+            -- accent of the border and the title
+            function Card:SetColor(Color)
+                if Card.Color == Color then return end
+                Card.Color = Color
+                Items["Stroke"]:ChangeItemTheme({Color = function() return Color end})
+                Items["Title"]:ChangeItemTheme({TextColor3 = function() return Color end})
+            end
+
+            function Card:SetImage(Id)
+                Id = tostring(Id or "")
+                if tonumber(Id) then Id = "rbxassetid://" .. Id end
+                local Shown = Id ~= ""
+                Items["Image"].Instance.Image = Id
+                Items["Image"].Instance.Visible = Shown
+                Items["Info"].Instance.Position = UDim2New(0, Shown and 62 or 0, 0, 0)
+                Items["Info"].Instance.Size = UDim2New(1, Shown and -62 or 0, 0, 0)
+            end
+
+            function Card:SetOrder(Order)
+                Items["Card"].Instance.LayoutOrder = Order
+            end
+
+            -- several buttons side by side: { {Name = "...", Callback = function() end}, ... }
+            function Card:Buttons(List_)
+                local Row = Instances:Create("Frame", {
+                    Parent = Items["Content"].Instance,
+                    Name = "\0",
+                    BackgroundTransparency = 1,
+                    Size = UDim2New(1, 0, 0, Touch(40, 30))
+                })
+                for Index, Info in List_ do
+                    local Button = Instances:Create("TextButton", {
+                        Parent = Row.Instance,
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        Text = Info.Name or "Button",
+                        TextColor3 = FromRGB(240, 240, 240),
+                        TextSize = Library.TextSize.Normal,
+                        AutoButtonColor = true,
+                        BorderSizePixel = 0,
+                        Position = UDim2New((Index - 1) / #List_, Index == 1 and 0 or 3, 0, 0),
+                        Size = UDim2New(1 / #List_, #List_ > 1 and -3 or 0, 1, 0),
+                        ZIndex = 2,
+                        BackgroundColor3 = Library.Theme.Accent
+                    })  Button:AddToTheme({BackgroundColor3 = Index == 1 and "Accent" or "Section Background", TextColor3 = "Text"})
+                    Instances:Create("UICorner", { Parent = Button.Instance, Name = "\0", CornerRadius = UDimNew(0, 8) })
+                    Library:TapConnect(Button, function()
+                        Library:SafeCall(Info.Callback or function() end)
+                    end)
+                end
+                return Row
+            end
+
+            function Card:SetVisibility(Bool)
+                Items["Card"].Instance.Visible = Bool
+            end
+
+            function Card:RefreshPosition(Bool)
+                for _, Element in Card.Elements do
+                    Element:RefreshPosition(Bool)
+                end
+            end
+
+            function Card:Destroy()
+                local Root = Items["Card"].Instance
+                for _, Element in Card.Elements do
+                    if Element.Flag then
+                        Library.Flags[Element.Flag] = nil
+                        Library.SetFlags[Element.Flag] = nil
+                    end
+                end
+                for Index = #Library.ThemeItems, 1, -1 do
+                    local Item = Library.ThemeItems[Index].Item
+                    if Item == Root or Item:IsDescendantOf(Root) then
+                        Library.ThemeMap[Item] = nil
+                        table.remove(Library.ThemeItems, Index)
+                    end
+                end
+                local Siblings = Card.Section.Elements
+                local Found = table.find(Siblings, Card)
+                if Found then table.remove(Siblings, Found) end
+                Root:Destroy()
+                -- Roblox disconnects events of destroyed instances: drop those records
+                task.defer(function()
+                    for Index = #Library.Connections, 1, -1 do
+                        local Connection = Library.Connections[Index].Connection
+                        if Connection and not Connection.Connected then
+                            table.remove(Library.Connections, Index)
+                        end
+                    end
+                end)
+            end
+
+            if Data.Image then Card:SetImage(Data.Image) else Card:SetImage("") end
+            if Data.Color then Card:SetColor(Data.Color) end
+            for Index, Value in Data.Lines or { } do Card:SetLine(Index, Value) end
+
+            Card.Section.Elements[#Card.Section.Elements+1] = Card
+            return setmetatable(Card, { __index = Library.Sections })
+        end
+
         Library.Sections.Paragraph = function(self, Data)
             Data = Data or { }
 
